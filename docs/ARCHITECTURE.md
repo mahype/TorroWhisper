@@ -66,7 +66,8 @@ Key types:
 - `StartupBehavior` — `AskOnFirstLaunch`, `LaunchAtLogin`, `ManualLaunch`.
 - `TriggerMode` — `PushToTalk`, `Toggle`.
 - `TranscriptionBackend` — `Parakeet` (Apple-Silicon default) or `Whisper` (Intel fallback and optional alternative).
-- `ModelPreset` — the seven optional Whisper presets (Tiny, Light, Standard, Quality, Large v3 Turbo Q5_0, Large v3 Turbo, Large v3).
+- `ParakeetModel` — `Ultra` (recommended), `Redux`, `V2`. Parakeet TDT v3 was removed; a stored `v3` deserializes as `Ultra`.
+- `ModelPreset` — the seven optional Whisper presets. Variant names are historical serde keys; the short name (`label`) is the Whisper model: Tiny → Tiny, Light → Base, Standard → Small, Quality → Medium, Large v3 Turbo Q5_0, Large v3 Turbo, Large v3.
 - `LlmModelRef::AppleSystem` — the system-managed Apple Foundation Models post-processing backend.
 - `LlmPreset` — local Gemma 4 sizes (`Small`, `Medium`, `Large`).
 - `ProcessingMode` — a user-defined post-processing template: `id`, `name`, `prompt`, and an optional `post_processing_choice` that overrides the global backend for this Mode.

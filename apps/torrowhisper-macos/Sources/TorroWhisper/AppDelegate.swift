@@ -23,9 +23,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private var settingsWindow: NSWindow?
     private var onboardingWindow: NSWindow?
     private var feedbackWindow: NSWindow?
-    private var parakeetUpgradeWindow: NSWindow?
-    private var parakeetUpgradeOfferedThisSession = false
-    private var parakeetUpgradeCancellable: AnyCancellable?
+    private var parakeetV3NoticeWindow: NSWindow?
+    private var parakeetV3NoticeShownThisSession = false
+    private var parakeetV3NoticeCancellable: AnyCancellable?
     private var recordingIndicatorWindow: NSWindow?
     private var micSwitchToastWindow: NSPanel?
     private var micSwitchToastDismissTask: Task<Void, Never>?
@@ -145,13 +145,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 }
             }
         recordingOutputVolumeController.startMonitoring()
-        // The bridge reports which Parakeet model is in use only after launch,
-        // so watch for the moment the one-time upgrade offer applies (#67).
-        parakeetUpgradeCancellable = model.$parakeetStatus
+        // The bridge reports whether the removed Parakeet TDT v3 is still on
+        // disk only after launch, so watch for the moment the one-time notice
+        // applies.
+        parakeetV3NoticeCancellable = model.$parakeetStatus
             .combineLatest(model.$settings)
             .sink { [weak self] _, _ in
                 Task { @MainActor [weak self] in
-                    self?.offerParakeetUpgradeIfNeeded()
+                    self?.showParakeetV3RemovalNoticeIfNeeded()
                 }
             }
         refreshMenuState()
@@ -191,7 +192,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     func applicationWillTerminate(_ notification: Notification) {
         model.flushAutoSave()
         recordingOutputSettingsCancellable?.cancel()
-        parakeetUpgradeCancellable?.cancel()
+        parakeetV3NoticeCancellable?.cancel()
         recordingOutputVolumeController.stopMonitoring()
         recordingOutputVolumeController.restore()
         BridgeClient().sessionEndedCleanly()
@@ -297,20 +298,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         show(window)
     }
 
-    private func offerParakeetUpgradeIfNeeded() {
-        guard !parakeetUpgradeOfferedThisSession, model.shouldOfferParakeetUpgrade else {
+    private func showParakeetV3RemovalNoticeIfNeeded() {
+        guard !parakeetV3NoticeShownThisSession, model.shouldShowParakeetV3RemovalNotice else {
             return
         }
-        parakeetUpgradeOfferedThisSession = true
+        parakeetV3NoticeShownThisSession = true
         let window = makeWindow(
             title: L("Transcription model", locale: currentLocale),
-            size: NSSize(width: 460, height: 330),
-            rootView: ParakeetUpgradeOfferView(model: model) { [weak self] in
-                self?.parakeetUpgradeWindow?.orderOut(nil)
-                self?.parakeetUpgradeWindow = nil
+            size: NSSize(width: 460, height: 300),
+            rootView: ParakeetV3RemovalNoticeView(model: model) { [weak self] in
+                self?.parakeetV3NoticeWindow?.orderOut(nil)
+                self?.parakeetV3NoticeWindow = nil
             }
         )
-        parakeetUpgradeWindow = window
+        parakeetV3NoticeWindow = window
         show(window)
     }
 

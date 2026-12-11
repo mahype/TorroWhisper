@@ -44,7 +44,7 @@ Die Messreihe begründet folgende Entscheidungen:
 
 Median von drei warmen Wiederholungen, sechs Threads, feste Sprache `de`,
 Greedy-Decoding und die übrigen produktiven Parameter unverändert.
-„Small“ ist das Whisper-Small-Modell, intern Preset `standard` (UI: „Medium“).
+„Small“ ist das Whisper-Small-Modell, intern Preset `standard` (bis 0.12.2 in der UI fälschlich „Medium“ genannt).
 
 | Modell | CPU | Metal | Beschleunigung | RTF Metal¹ | Wortfehler² |
 |---|---:|---:|---:|---:|---:|
