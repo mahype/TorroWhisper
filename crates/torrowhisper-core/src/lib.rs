@@ -246,26 +246,37 @@ pub enum ModelTier {
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum ParakeetModel {
-    /// moondream's post-training of v3: same languages and speed, fewer errors.
+    /// moondream's post-training of NVIDIA Parakeet TDT v3: same 25 languages
+    /// and speed, fewer errors.
+    ///
+    /// Also reads the former `v3`: Parakeet TDT v3 was removed (it had been
+    /// deprecated since 0.11 with Ultra as its successor), and settings that
+    /// still name it move to Ultra instead of failing to load.
     #[default]
+    #[serde(alias = "v3")]
     Ultra,
-    /// 2-bit re-training of v3, about 220 MB; needs macOS 15.
+    /// 2-bit re-training of TDT v3, about 220 MB; needs macOS 15.
     Redux,
-    /// English-only predecessor of v3.
+    /// English-only predecessor of TDT v3.
     V2,
-    /// NVIDIA Parakeet TDT v3, the model up to TorroWhisper 0.10.
-    V3,
 }
 
+/// FluidAudio's cache directory of the removed Parakeet TDT v3, below
+/// `~/Library/Application Support/FluidAudio/Models/`. TorroWhisper no longer
+/// loads it; Settings offers to delete it while it is still on disk.
+pub const PARAKEET_V3_LEGACY_CACHE_DIR: &str = "parakeet-tdt-0.6b-v3";
+
+/// Approximate size of [`PARAKEET_V3_LEGACY_CACHE_DIR`], for the UI.
+pub const PARAKEET_V3_LEGACY_SIZE_BYTES: u64 = 460_000_000;
+
 impl ParakeetModel {
-    pub const ALL: [Self; 4] = [Self::Ultra, Self::Redux, Self::V2, Self::V3];
+    pub const ALL: [Self; 3] = [Self::Ultra, Self::Redux, Self::V2];
 
     pub fn display_label(self) -> &'static str {
         match self {
             Self::Ultra => "Parakeet Ultra",
             Self::Redux => "Parakeet Redux",
             Self::V2 => "Parakeet TDT v2",
-            Self::V3 => "Parakeet TDT v3",
         }
     }
 
@@ -273,15 +284,6 @@ impl ParakeetModel {
         match self {
             Self::Ultra => ModelTier::Recommended,
             Self::Redux | Self::V2 => ModelTier::Experimental,
-            Self::V3 => ModelTier::Deprecated,
-        }
-    }
-
-    /// The model that replaces a deprecated one.
-    pub fn successor(self) -> Option<Self> {
-        match self {
-            Self::V3 => Some(Self::Ultra),
-            Self::Ultra | Self::Redux | Self::V2 => None,
         }
     }
 
@@ -292,7 +294,6 @@ impl ParakeetModel {
             Self::Ultra => "parakeet-ultra",
             Self::Redux => "parakeet-redux",
             Self::V2 => "parakeet-tdt-0.6b-v2",
-            Self::V3 => "parakeet-tdt-0.6b-v3",
         }
     }
 
@@ -301,7 +302,7 @@ impl ParakeetModel {
         match self {
             Self::Ultra => 630_000_000,
             Self::Redux => 220_000_000,
-            Self::V2 | Self::V3 => 460_000_000,
+            Self::V2 => 460_000_000,
         }
     }
 
@@ -309,16 +310,16 @@ impl ParakeetModel {
     pub fn min_macos_major(self) -> u32 {
         match self {
             Self::Redux => 15,
-            Self::Ultra | Self::V2 | Self::V3 => 14,
+            Self::Ultra | Self::V2 => 14,
         }
     }
 
-    /// Which Parakeet model to use when the settings name none. Installations
-    /// from before the choice existed ran v3: they keep it, deprecated but
-    /// working, and are offered the upgrade instead of being forced into a
-    /// download. Everyone else gets the recommended model.
-    pub fn effective(chosen: Option<Self>, v3_installed: bool) -> Self {
-        chosen.unwrap_or(if v3_installed { Self::V3 } else { Self::Ultra })
+    /// Which Parakeet model to use: the user's choice, otherwise the
+    /// recommended one. Installations from before the choice existed ran
+    /// Parakeet TDT v3; since v3 was removed they get Ultra too and download it
+    /// like on any model switch.
+    pub fn effective(chosen: Option<Self>) -> Self {
+        chosen.unwrap_or_default()
     }
 }
 
@@ -358,15 +359,17 @@ impl ModelPreset {
         }
     }
 
+    /// Short name of the Whisper model: [`Self::display_label`] without the
+    /// "Whisper" prefix and the size, so both always name the same model.
     pub fn label(self) -> &'static str {
         match self {
             Self::Tiny => "Tiny",
-            Self::Light => "Small",
-            Self::Standard => "Medium",
-            Self::LargeV3TurboQ5_0 => "Turbo",
-            Self::Quality => "Large",
-            Self::LargeV3Turbo => "Turbo+",
-            Self::LargeV3 => "Maximum",
+            Self::Light => "Base",
+            Self::Standard => "Small",
+            Self::LargeV3TurboQ5_0 => "Large v3 Turbo Q5_0",
+            Self::Quality => "Medium",
+            Self::LargeV3Turbo => "Large v3 Turbo",
+            Self::LargeV3 => "Large v3",
         }
     }
 
@@ -1188,12 +1191,15 @@ pub struct AppSettings {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cloud_transcription: Option<CloudTranscriptionModel>,
     /// Parakeet model chosen by the user. `None` on installations from before
-    /// the choice existed; see [`ParakeetModel::effective`].
+    /// the choice existed; see [`ParakeetModel::effective`]. A stored `v3`
+    /// (removed model) reads as Ultra.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub parakeet_model: Option<ParakeetModel>,
-    /// The one-time offer to upgrade from a deprecated transcription model
-    /// was answered with "Later".
-    pub parakeet_upgrade_offer_dismissed: bool,
+    /// The one-time notice that Parakeet TDT v3 was removed, shown while its
+    /// files are still on disk, was answered. Replaces the former
+    /// `parakeet_upgrade_offer_dismissed`, which serde now ignores: everyone
+    /// who still has v3 on disk sees the notice once.
+    pub parakeet_v3_removal_notice_dismissed: bool,
     pub local_model: ModelPreset,
     pub local_model_path: String,
     pub local_llm: LlmPreset,
@@ -1541,7 +1547,7 @@ impl Default for AppSettings {
             transcription_backend: TranscriptionBackend::default(),
             cloud_transcription: None,
             parakeet_model: None,
-            parakeet_upgrade_offer_dismissed: false,
+            parakeet_v3_removal_notice_dismissed: false,
             local_model: ModelPreset::default(),
             local_model_path: String::new(),
             local_llm: LlmPreset::default(),
@@ -1603,8 +1609,6 @@ pub struct ParakeetModelInfoDto {
     pub model: ParakeetModel,
     pub display_label: String,
     pub tier: ModelTier,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub successor: Option<ParakeetModel>,
     pub approx_size_bytes: u64,
     pub min_macos_major: u32,
     pub is_installed: bool,
@@ -1639,6 +1643,11 @@ pub struct ParakeetModelStatusDto {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
     pub expected_size_bytes: u64,
+    /// Approximate size of the removed Parakeet TDT v3 while its files are
+    /// still in FluidAudio's cache ([`PARAKEET_V3_LEGACY_CACHE_DIR`]); `None`
+    /// once they are gone. Settings offers to delete them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub legacy_v3_size_bytes: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -1943,19 +1952,18 @@ mod tests {
     }
 
     #[test]
-    fn parakeet_keeps_v3_for_old_installations_and_recommends_ultra_otherwise() {
-        // Installed before the choice existed, v3 on disk: keep working with v3.
-        assert_eq!(ParakeetModel::effective(None, true), ParakeetModel::V3);
-        // Fresh installation: the recommended model.
-        assert_eq!(ParakeetModel::effective(None, false), ParakeetModel::Ultra);
-        // An explicit choice always wins, even with v3 still on disk.
+    fn parakeet_uses_the_choice_or_the_recommended_model() {
+        // Fresh installations and those from before the choice existed (which
+        // ran the removed v3) both get the recommended model.
+        assert_eq!(ParakeetModel::effective(None), ParakeetModel::Ultra);
+        // An explicit choice always wins.
         assert_eq!(
-            ParakeetModel::effective(Some(ParakeetModel::Ultra), true),
-            ParakeetModel::Ultra
+            ParakeetModel::effective(Some(ParakeetModel::V2)),
+            ParakeetModel::V2
         );
         assert_eq!(
-            ParakeetModel::effective(Some(ParakeetModel::V3), false),
-            ParakeetModel::V3
+            ParakeetModel::effective(Some(ParakeetModel::Redux)),
+            ParakeetModel::Redux
         );
     }
 
@@ -1964,8 +1972,6 @@ mod tests {
         assert_eq!(ParakeetModel::Ultra.tier(), ModelTier::Recommended);
         assert_eq!(ParakeetModel::Redux.tier(), ModelTier::Experimental);
         assert_eq!(ParakeetModel::V2.tier(), ModelTier::Experimental);
-        assert_eq!(ParakeetModel::V3.tier(), ModelTier::Deprecated);
-        assert_eq!(ParakeetModel::V3.successor(), Some(ParakeetModel::Ultra));
         assert_eq!(
             ModelPreset::LargeV3TurboQ5_0.tier(false),
             ModelTier::Recommended
@@ -1975,13 +1981,47 @@ mod tests {
     }
 
     #[test]
+    fn whisper_short_labels_name_the_same_model_as_the_display_label() {
+        let mut seen = std::collections::HashSet::new();
+        for preset in ModelPreset::ALL {
+            let short = preset.label();
+            let expected = format!("Whisper {short} (");
+            assert!(
+                preset.display_label().starts_with(&expected),
+                "{short:?} does not match {:?}",
+                preset.display_label()
+            );
+            assert!(seen.insert(short), "{short:?} is not unique");
+        }
+        assert_eq!(ModelPreset::Light.label(), "Base");
+        assert_eq!(ModelPreset::Standard.label(), "Small");
+        assert_eq!(ModelPreset::Quality.label(), "Medium");
+    }
+
+    #[test]
     fn legacy_settings_have_no_parakeet_choice() {
         let legacy: AppSettings = serde_json::from_str("{}").expect("legacy settings parse");
         assert_eq!(legacy.parakeet_model, None);
-        assert!(!legacy.parakeet_upgrade_offer_dismissed);
+        assert!(!legacy.parakeet_v3_removal_notice_dismissed);
         let chosen: AppSettings = serde_json::from_str(r#"{"parakeet_model":"ultra"}"#)
             .expect("configured settings parse");
         assert_eq!(chosen.parakeet_model, Some(ParakeetModel::Ultra));
+    }
+
+    #[test]
+    fn settings_naming_the_removed_parakeet_v3_load_as_ultra() {
+        // v3 was chosen explicitly, and the former upgrade offer was dismissed.
+        let stored: AppSettings = serde_json::from_str(
+            r#"{"parakeet_model":"v3","parakeet_upgrade_offer_dismissed":true}"#,
+        )
+        .expect("settings with the removed v3 still parse");
+        assert_eq!(stored.parakeet_model, Some(ParakeetModel::Ultra));
+        // The new notice is not suppressed by the old dismissal.
+        assert!(!stored.parakeet_v3_removal_notice_dismissed);
+        // Saved again, the settings name Ultra.
+        let saved = serde_json::to_value(&stored).expect("settings serialize");
+        assert_eq!(saved["parakeet_model"], "ultra");
+        assert!(saved.get("parakeet_upgrade_offer_dismissed").is_none());
     }
 
     #[test]
@@ -2074,8 +2114,9 @@ mod tests {
     }
 
     #[test]
-    fn quality_label_maps_to_large() {
-        assert_eq!(ModelPreset::Quality.label(), "Large");
+    fn quality_label_names_whisper_medium() {
+        // Quality downloads ggml-medium.bin, so its short name is "Medium".
+        assert_eq!(ModelPreset::Quality.label(), "Medium");
     }
 
     #[test]

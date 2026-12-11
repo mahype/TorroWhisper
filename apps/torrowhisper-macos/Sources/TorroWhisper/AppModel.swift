@@ -692,7 +692,7 @@ final class AppModel: ObservableObject {
         parakeetStatus.models?.first { $0.model == model }
     }
 
-    /// "Parakeet Ultra (recommended)", "Parakeet TDT v3 (deprecated)", ...
+    /// "Parakeet Ultra (recommended)", "Parakeet TDT v2 – English only", ...
     func parakeetLabel(_ info: ParakeetModelInfoDTO) -> String {
         let locale = settings.effectiveLocale
         var label = info.displayLabel
@@ -752,35 +752,36 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// The recommended successor while a deprecated Parakeet model is in use.
-    var parakeetUpgradeTarget: ParakeetModelInfoDTO? {
-        guard settings.transcriptionBackend == .parakeet,
-              let current = parakeetInfo(effectiveParakeetModel),
-              current.tier == .deprecated,
-              let successor = current.successor
-        else { return nil }
-        return parakeetInfo(successor)
+    /// Size of the removed Parakeet TDT v3 while its files are still on disk.
+    var legacyParakeetV3SizeText: String? {
+        parakeetStatus.legacyV3SizeBytes.map {
+            ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .file)
+        }
     }
 
-    /// Offer the upgrade once after the update, until answered.
-    var shouldOfferParakeetUpgrade: Bool {
+    /// Tell once after the update that Parakeet TDT v3 was removed, while its
+    /// files are still on disk, until answered.
+    var shouldShowParakeetV3RemovalNotice: Bool {
         settings.onboardingCompleted
-            && !settings.parakeetUpgradeOfferDismissed
-            && parakeetUpgradeTarget != nil
+            && !settings.parakeetV3RemovalNoticeDismissed
+            && parakeetStatus.legacyV3SizeBytes != nil
     }
 
-    /// Switches to the successor. The bridge prepares it in the background
-    /// while the current model keeps transcribing, and removes v3 afterwards.
-    func upgradeParakeet() {
-        guard let target = parakeetUpgradeTarget else { return }
-        settings.parakeetModel = target.model
-        settings.parakeetUpgradeOfferDismissed = true
+    func dismissParakeetV3RemovalNotice() {
+        settings.parakeetV3RemovalNoticeDismissed = true
         requestAutoSave()
     }
 
-    func dismissParakeetUpgradeOffer() {
-        settings.parakeetUpgradeOfferDismissed = true
-        requestAutoSave()
+    /// Deletes the removed Parakeet TDT v3 from FluidAudio's cache. Only on
+    /// the user's request, like deleting any other model.
+    func deleteLegacyParakeetV3() {
+        do {
+            _ = try bridge.deleteLegacyParakeetV3()
+            bridgeError = nil
+            poll()
+        } catch {
+            publish(error)
+        }
     }
 
     var postProcessingChoiceBinding: Binding<PostProcessingChoice> {

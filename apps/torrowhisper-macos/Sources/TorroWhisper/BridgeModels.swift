@@ -126,25 +126,6 @@ enum ModelPreset: String, Codable, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    func label(locale: Locale) -> String {
-        switch self {
-        case .tiny:
-            return L("Tiny", locale: locale)
-        case .light:
-            return L("Small", locale: locale)
-        case .standard:
-            return L("Medium", locale: locale)
-        case .largeV3TurboQ5_0:
-            return L("Turbo", locale: locale)
-        case .quality:
-            return L("Large", locale: locale)
-        case .largeV3Turbo:
-            return L("Turbo+", locale: locale)
-        case .largeV3:
-            return L("Maximum", locale: locale)
-        }
-    }
-
     var displayName: String {
         switch self {
         case .tiny:
@@ -1062,7 +1043,8 @@ struct AppSettings: Codable, Equatable {
     var cloudTranscription: CloudTranscriptionModelRef?
     /// Nil on installations from before the choice existed (#67).
     var parakeetModel: ParakeetModel?
-    var parakeetUpgradeOfferDismissed: Bool
+    /// The one-time notice that Parakeet TDT v3 was removed was answered.
+    var parakeetV3RemovalNoticeDismissed: Bool
     var localModel: ModelPreset
     var localModelPath: String
     var localLlm: LlmPreset
@@ -1125,7 +1107,7 @@ struct AppSettings: Codable, Equatable {
         transcriptionBackend: .parakeet,
         cloudTranscription: nil,
         parakeetModel: nil,
-        parakeetUpgradeOfferDismissed: false,
+        parakeetV3RemovalNoticeDismissed: false,
         localModel: .standard,
         localModelPath: "",
         localLlm: .mediumQat,
@@ -1221,7 +1203,6 @@ enum ParakeetModel: String, Codable, CaseIterable, Identifiable {
     case ultra
     case redux
     case v2
-    case v3
 
     var id: String { rawValue }
 }
@@ -1231,7 +1212,6 @@ struct ParakeetModelInfoDTO: Codable, Identifiable, Equatable {
     var model: ParakeetModel
     var displayLabel: String
     var tier: ModelTier
-    var successor: ParakeetModel?
     var approxSizeBytes: UInt64
     var minMacosMajor: UInt32
     var isInstalled: Bool
@@ -1284,6 +1264,9 @@ struct ParakeetModelStatusDTO: Codable, Equatable {
     var isPreparing: Bool
     var error: String?
     var expectedSizeBytes: UInt64
+    /// Approximate size of the removed Parakeet TDT v3 while its files are
+    /// still on disk; nil once they are gone.
+    var legacyV3SizeBytes: UInt64?
 
     static let empty = ParakeetModelStatusDTO(
         displayLabel: "Parakeet Ultra",
@@ -1297,7 +1280,8 @@ struct ParakeetModelStatusDTO: Codable, Equatable {
         isReady: false,
         isPreparing: false,
         error: nil,
-        expectedSizeBytes: 600_000_000
+        expectedSizeBytes: 600_000_000,
+        legacyV3SizeBytes: nil
     )
 }
 

@@ -3,9 +3,11 @@
 //! Parakeet Ultra is the recommended model: moondream's post-training of
 //! NVIDIA Parakeet TDT v3 with the same 25 languages, architecture and speed
 //! but lower word error rates (FLEURS German 4.13 % → 3.61 %, English 4.25 %
-//! → 3.55 %). Redux and v2 are experimental, v3 is deprecated but stays usable
-//! so installations from before 0.11 keep working and are only offered the
-//! upgrade (#67).
+//! → 3.55 %). Redux and v2 are experimental (#67). Parakeet TDT v3 itself was
+//! removed: settings that still name it, and installations from before the
+//! choice existed, use Ultra and download it like on any model switch. v3's
+//! files are not loaded any more and only deleted when the user asks for it
+//! ([`delete_legacy_v3`]).
 //!
 //! The models are owned and cached by FluidAudio. TorroWhisper only tracks the
 //! coarse preparation state because FluidAudio intentionally exposes model
@@ -18,7 +20,10 @@
 
 use std::sync::{Arc, Mutex};
 
-use torrowhisper_core::{ParakeetModel, ParakeetModelInfoDto, ParakeetModelStatusDto};
+use torrowhisper_core::{
+    PARAKEET_V3_LEGACY_CACHE_DIR, PARAKEET_V3_LEGACY_SIZE_BYTES, ParakeetModel,
+    ParakeetModelInfoDto, ParakeetModelStatusDto,
+};
 
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 type Engine = fluidaudio_rs::FluidAudio;
@@ -74,24 +79,12 @@ impl ParakeetRuntime {
             if state.active_model() == Some(target) || state.preparing == Some(target) {
                 return;
             }
-            // Nothing loaded yet and the target still has to be downloaded,
-            // while the previous v3 is on disk (e.g. the app quit during an
-            // upgrade): serve dictation from v3 until the target is ready.
-            let installed = installed_models();
-            let bridge = (state.active.is_none()
-                && target != ParakeetModel::V3
-                && !installed.contains(&target)
-                && installed.contains(&ParakeetModel::V3))
-            .then_some(ParakeetModel::V3);
             state.preparing = Some(target);
             state.error = None;
             drop(state);
 
             let shared = self.state.clone();
             std::thread::spawn(move || {
-                if let Some(bridge) = bridge {
-                    load_bridge_model(&shared, bridge, target);
-                }
                 log::info!(
                     target: "models",
                     "preparing {} (download on first run)",
@@ -114,13 +107,7 @@ impl ParakeetRuntime {
                 match result {
                     Ok(engine) => {
                         log::info!(target: "models", "{} is ready", target.display_label());
-                        let previous = state.active.replace((target, Arc::new(engine)));
-                        drop(state);
-                        if previous.is_some_and(|(model, _)| model == ParakeetModel::V3)
-                            && target != ParakeetModel::V3
-                        {
-                            remove_cached_model(ParakeetModel::V3);
-                        }
+                        state.active = Some((target, Arc::new(engine)));
                     }
                     Err(err) => {
                         log::error!(
@@ -190,7 +177,6 @@ impl ParakeetRuntime {
                     model,
                     display_label: model.display_label().to_owned(),
                     tier: model.tier(),
-                    successor: model.successor(),
                     approx_size_bytes: model.approx_size_bytes(),
                     min_macos_major: model.min_macos_major(),
                     is_installed: installed.contains(&model),
@@ -202,6 +188,7 @@ impl ParakeetRuntime {
             is_preparing: preparing.is_some(),
             error,
             expected_size_bytes: shown.approx_size_bytes(),
+            legacy_v3_size_bytes: legacy_v3_installed().then_some(PARAKEET_V3_LEGACY_SIZE_BYTES),
         }
     }
 
@@ -234,39 +221,9 @@ impl ParakeetRuntime {
     }
 }
 
-/// Loads an installed model to transcribe with while `target` downloads.
-#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-fn load_bridge_model(shared: &Arc<Mutex<State>>, bridge: ParakeetModel, target: ParakeetModel) {
-    let loaded = Engine::new()
-        .ok()
-        .filter(|engine| engine.init_asr_with_version(fluid_version(bridge)).is_ok());
-    let mut state = shared.lock().unwrap_or_else(|p| p.into_inner());
-    match loaded {
-        Some(engine) if state.preparing == Some(target) && state.active.is_none() => {
-            log::info!(
-                target: "models",
-                "using {} while {} is prepared",
-                bridge.display_label(),
-                target.display_label()
-            );
-            state.active = Some((bridge, Arc::new(engine)));
-        }
-        Some(_) => {}
-        None => log::warn!(
-            target: "models",
-            "could not load {} while {} is prepared",
-            bridge.display_label(),
-            target.display_label()
-        ),
-    }
-}
-
 /// The Parakeet model the settings resolve to on this Mac.
 pub fn effective_model(settings: &torrowhisper_core::AppSettings) -> ParakeetModel {
-    ParakeetModel::effective(
-        settings.parakeet_model,
-        installed_models().contains(&ParakeetModel::V3),
-    )
+    ParakeetModel::effective(settings.parakeet_model)
 }
 
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
@@ -275,7 +232,6 @@ fn fluid_version(model: ParakeetModel) -> fluidaudio_rs::AsrModelVersion {
         ParakeetModel::Ultra => fluidaudio_rs::AsrModelVersion::Ultra,
         ParakeetModel::Redux => fluidaudio_rs::AsrModelVersion::Redux,
         ParakeetModel::V2 => fluidaudio_rs::AsrModelVersion::V2,
-        ParakeetModel::V3 => fluidaudio_rs::AsrModelVersion::V3,
     }
 }
 
@@ -295,25 +251,32 @@ fn installed_models() -> Vec<ParakeetModel> {
         .collect()
 }
 
-/// Deletes a model FluidAudio cached. Used once a user has moved from the
-/// deprecated v3 to its successor, so ~460 MB do not stay on disk for good;
-/// called only after the successor is ready.
-#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-fn remove_cached_model(model: ParakeetModel) {
-    let Some(dir) = models_dir().map(|dir| dir.join(model.cache_dir_name())) else {
-        return;
+fn legacy_v3_dir() -> Option<std::path::PathBuf> {
+    models_dir().map(|dir| dir.join(PARAKEET_V3_LEGACY_CACHE_DIR))
+}
+
+/// Whether the removed Parakeet TDT v3 is still in FluidAudio's cache.
+fn legacy_v3_installed() -> bool {
+    legacy_v3_dir().is_some_and(|dir| dir.is_dir())
+}
+
+/// Deletes the removed Parakeet TDT v3 from FluidAudio's cache (~460 MB).
+/// Only called on the user's request, like deleting any other model; v3 is
+/// never loaded any more, so nothing can be using the files. Succeeds when
+/// they are already gone.
+pub fn delete_legacy_v3() -> Result<(), String> {
+    let Some(dir) = legacy_v3_dir() else {
+        return Ok(());
     };
     if !dir.is_dir() {
-        return;
+        return Ok(());
     }
-    match std::fs::remove_dir_all(&dir) {
-        Ok(()) => log::info!(target: "models", "removed {}", model.display_label()),
-        Err(err) => log::warn!(
-            target: "models",
-            "could not remove {}: {err}",
-            model.display_label()
-        ),
-    }
+    std::fs::remove_dir_all(&dir).map_err(|err| {
+        log::warn!(target: "models", "could not remove Parakeet TDT v3: {err}");
+        format!("Parakeet TDT v3 could not be deleted: {err}")
+    })?;
+    log::info!(target: "models", "removed Parakeet TDT v3");
+    Ok(())
 }
 
 /// Removes a punctuation-restoration artifact observed in Parakeet output:

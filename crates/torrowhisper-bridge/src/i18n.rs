@@ -266,6 +266,7 @@ fn static_de(en: &str) -> Option<&'static str> {
         "A running download can't be deleted at the same time." => {
             "Ein laufender Download kann nicht gleichzeitig gelöscht werden."
         }
+        "Parakeet TDT v3 deleted." => "Parakeet TDT v3 gelöscht.",
         "Download worker stopped unexpectedly." => "Download-Prozess wurde unerwartet beendet.",
         "Downloaded model file disappeared before verification." => {
             "Heruntergeladene Modelldatei verschwand vor der Überprüfung."
@@ -520,6 +521,10 @@ const TEMPLATES_DE: &[(&str, &str)] = &[
     (
         "Language model could not be deleted: {0}",
         "Sprachmodell konnte nicht gelöscht werden: {0}",
+    ),
+    (
+        "Parakeet TDT v3 could not be deleted: {0}",
+        "Parakeet TDT v3 konnte nicht gelöscht werden: {0}",
     ),
     (
         "Whisper model could not be loaded: {0}",
