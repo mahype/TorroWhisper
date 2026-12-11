@@ -6,6 +6,12 @@ All notable changes to TorroWhisper are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Removed
+- **Parakeet TDT v3** — deprecated since 0.11 with Parakeet Ultra as its successor, it is no longer offered or loaded. Ultra is based on v3 and has the same 25 languages and speed with fewer recognition errors. Installations that still dictated with v3 (chosen explicitly, or from before the model choice existed) now use Ultra: it downloads like on any model switch (~630 MB), and dictation works again once it is ready; v3 is not used as a fallback in the meantime. Saved settings that name v3 keep loading and switch to Ultra. The old files (~460 MB in `~/Library/Application Support/FluidAudio/Models/parakeet-tdt-0.6b-v3`) are not deleted automatically: a one-time notice after the update, Settings and the model manager offer to delete them. The upgrade offer for v3 is gone with it.
+
+### Fixed
+- **Whisper short names match the model** — the short names of the Whisper presets named the wrong model: Whisper Base was called "Small", Whisper Small "Medium" and Whisper Medium "Large". They now match the full names: Tiny, Base, Small, Medium, Large v3 Turbo Q5_0, Large v3 Turbo and Large v3 (for example in the model status and the benchmark).
+
 ## [0.12.2] — 2026-11-09
 
 ### Added

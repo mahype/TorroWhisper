@@ -919,6 +919,15 @@ impl BridgeRuntime {
         "Parakeet preparation started.".to_owned()
     }
 
+    /// Deletes the removed Parakeet TDT v3 from FluidAudio's cache, on the
+    /// user's request (#67 follow-up).
+    fn delete_legacy_parakeet_v3(&mut self) -> Result<String, String> {
+        parakeet::delete_legacy_v3()?;
+        let message = "Parakeet TDT v3 deleted.".to_owned();
+        self.last_status = message.clone();
+        Ok(message)
+    }
+
     fn start_model_download(&mut self, preset: Option<ModelPreset>) -> Result<String, String> {
         self.poll();
         let target = preset.unwrap_or(self.settings.local_model);
@@ -1850,6 +1859,11 @@ pub extern "C" fn ow_get_parakeet_status() -> *mut c_char {
 #[unsafe(no_mangle)]
 pub extern "C" fn ow_prepare_parakeet() -> *mut c_char {
     response_ok(with_runtime_value(BridgeRuntime::prepare_parakeet))
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn ow_delete_legacy_parakeet_v3() -> *mut c_char {
+    response_from_result(with_runtime(BridgeRuntime::delete_legacy_parakeet_v3))
 }
 
 #[unsafe(no_mangle)]
