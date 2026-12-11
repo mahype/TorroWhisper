@@ -164,25 +164,31 @@ impl TranscriptionBackend {
     }
 }
 
-/// Providers that offer cloud speech-to-text. Only OpenAI for now; the
-/// request format is shared with other OpenAI-compatible services (e.g. Groq).
+/// Providers that offer cloud speech-to-text. Both accept a multipart upload
+/// at `/v1/audio/transcriptions` with a bearer key; they differ in the fields
+/// for language and vocabulary (see `torrowhisper-bridge::cloud_transcription`).
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
 #[serde(rename_all = "snake_case")]
 pub enum CloudTranscriptionProvider {
     OpenAi,
+    /// Mistral AI (EU). Uses the same Keychain key as Mistral post-processing.
+    Mistral,
 }
 
 impl CloudTranscriptionProvider {
     pub fn label(self) -> &'static str {
         match self {
             Self::OpenAi => "OpenAI",
+            Self::Mistral => "Mistral",
         }
     }
 
-    /// The Keychain slot (and wire-format owner) this provider's key lives in.
+    /// The Keychain slot this provider's key lives in. Shared with the
+    /// post-processing backend of the same vendor, so one key covers both.
     pub fn llm_backend(self) -> LlmBackendKind {
         match self {
             Self::OpenAi => LlmBackendKind::OpenAi,
+            Self::Mistral => LlmBackendKind::Mistral,
         }
     }
 }
@@ -205,8 +211,22 @@ pub struct CloudTranscriptionModel {
     pub model_name: String,
 }
 
-/// Curated cloud transcription models as `(provider, model_name, label)`.
+/// Curated cloud transcription models as `(provider, model_name, label)`, in
+/// display order. Model names are the exact API IDs from the provider docs.
 pub const CLOUD_TRANSCRIPTION_CATALOG: &[(CloudTranscriptionProvider, &str, &str)] = &[
+    // OpenAI's recommended file-transcription model; takes `keywords[]` and
+    // `languages[]` instead of `prompt` and `language`.
+    (
+        CloudTranscriptionProvider::OpenAi,
+        "gpt-transcribe",
+        "GPT Transcribe",
+    ),
+    // Mistral's most accurate offline model (Voxtral 3, about $0.004/min).
+    (
+        CloudTranscriptionProvider::Mistral,
+        "voxtral-small-transcribe-3",
+        "Voxtral Small Transcribe 3",
+    ),
     (
         CloudTranscriptionProvider::OpenAi,
         "gpt-4o-transcribe",
@@ -2005,6 +2025,75 @@ mod tests {
         let parsed: AppSettings = serde_json::from_str(&json).expect("round trip");
         assert_eq!(parsed.transcription_backend, TranscriptionBackend::Cloud);
         assert_eq!(parsed.cloud_transcription, chosen.cloud_transcription);
+    }
+
+    #[test]
+    fn mistral_cloud_transcription_choice_round_trips() {
+        let chosen = CloudTranscriptionModel {
+            provider: CloudTranscriptionProvider::Mistral,
+            model_name: "voxtral-small-transcribe-3".to_owned(),
+        };
+        let json = serde_json::to_string(&chosen).expect("serialize");
+        assert_eq!(
+            json,
+            r#"{"provider":"mistral","model_name":"voxtral-small-transcribe-3"}"#
+        );
+        let parsed: CloudTranscriptionModel = serde_json::from_str(&json).expect("round trip");
+        assert_eq!(parsed, chosen);
+    }
+
+    #[test]
+    fn cloud_transcription_catalog_lists_new_models_with_their_key_slot() {
+        let find = |name: &str| {
+            CLOUD_TRANSCRIPTION_CATALOG
+                .iter()
+                .find(|(_, model_name, _)| *model_name == name)
+                .copied()
+        };
+        assert_eq!(
+            find("gpt-transcribe"),
+            Some((
+                CloudTranscriptionProvider::OpenAi,
+                "gpt-transcribe",
+                "GPT Transcribe"
+            ))
+        );
+        assert_eq!(
+            find("voxtral-small-transcribe-3"),
+            Some((
+                CloudTranscriptionProvider::Mistral,
+                "voxtral-small-transcribe-3",
+                "Voxtral Small Transcribe 3"
+            ))
+        );
+        // Existing selections stored in settings.json must stay valid.
+        for legacy in ["gpt-4o-transcribe", "gpt-4o-mini-transcribe", "whisper-1"] {
+            assert_eq!(
+                find(legacy).map(|(provider, _, _)| provider),
+                Some(CloudTranscriptionProvider::OpenAi)
+            );
+        }
+        assert_eq!(
+            CloudTranscriptionProvider::Mistral.llm_backend(),
+            LlmBackendKind::Mistral
+        );
+        assert_eq!(
+            CloudTranscriptionProvider::OpenAi.llm_backend(),
+            LlmBackendKind::OpenAi
+        );
+    }
+
+    #[test]
+    fn cloud_transcription_catalog_has_unique_entries() {
+        let mut seen = std::collections::HashSet::new();
+        for (provider, model_name, label) in CLOUD_TRANSCRIPTION_CATALOG {
+            assert!(
+                seen.insert((*provider, *model_name)),
+                "duplicate catalog entry {model_name}"
+            );
+            assert!(!label.trim().is_empty());
+            assert_eq!(model_name.trim(), *model_name);
+        }
     }
 
     #[test]

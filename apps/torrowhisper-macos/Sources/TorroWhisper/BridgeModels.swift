@@ -269,10 +269,12 @@ enum TranscriptionBackend: String, Codable, CaseIterable, Identifiable {
 /// Cloud speech-to-text provider. Raw values mirror Rust `CloudTranscriptionProvider`.
 enum CloudTranscriptionProvider: String, Codable, Hashable {
     case openAi = "open_ai"
+    case mistral
 
     var displayName: String {
         switch self {
         case .openAi: return "OpenAI"
+        case .mistral: return "Mistral"
         }
     }
 }

@@ -6,6 +6,9 @@ All notable changes to TorroWhisper are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+- **Cloud transcription with GPT Transcribe and Mistral Voxtral** — two more cloud models for dictation, both aimed at better German results: OpenAI's *GPT Transcribe* (`gpt-transcribe`, the model OpenAI now recommends; the GPT-4o models and *Whisper (OpenAI API)* are deprecated by OpenAI and shut down on February 26, 2027) and *Voxtral Small Transcribe 3* from the EU provider Mistral (`voxtral-small-transcribe-3`, about $0.004 per minute). Voxtral uses the Mistral key that is already entered for cloud post-processing under *Cloud models & API keys*; the model tiles now name the provider whose key they need. Cloud transcription stays opt-in: audio leaves the Mac only while a cloud model is selected. The chosen language (or automatic detection) is passed to both. Dictionary terms are sent to *GPT Transcribe* as `keywords` (not as `prompt`, which made the GPT-4o models drop the end of a take) and to Voxtral as `context_bias` entries; long snippets are left out and the list is capped at 100 terms. Error messages name the provider (for example "The Mistral API key is invalid or missing.").
+
 ## [0.12.2] — 2026-11-09
 
 ### Added

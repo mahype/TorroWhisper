@@ -1731,10 +1731,7 @@ fn validated_cloud_model(settings: &AppSettings) -> Result<CloudTranscriptionMod
         .clone()
         .ok_or_else(|| "No cloud transcription model is selected.".to_owned())?;
     if !keychain::has_api_key(model.provider.llm_backend()) {
-        return Err(format!(
-            "No {} API key is stored. Add one in the language model settings.",
-            model.provider.label()
-        ));
+        return Err(cloud_transcription::missing_key_message(model.provider));
     }
     Ok(model)
 }
@@ -1761,13 +1758,12 @@ fn transcribe_with_cloud(
     let vocabulary = settings
         .dictionary
         .iter()
-        .filter(|entry| !entry.replacement.trim().is_empty())
-        .map(|entry| entry.replacement.trim())
-        .collect::<Vec<_>>()
-        .join(", ");
+        .map(|entry| entry.replacement.trim().to_owned())
+        .filter(|replacement| !replacement.is_empty())
+        .collect::<Vec<_>>();
     let options = TranscriptionOptions {
         language,
-        prompt: (!vocabulary.is_empty()).then_some(vocabulary.as_str()),
+        vocabulary: &vocabulary,
     };
 
     let inference_started = Instant::now();
