@@ -138,9 +138,6 @@ fn split_template(template: &str) -> Vec<&str> {
 fn static_de(en: &str) -> Option<&'static str> {
     Some(match en {
         // Cloud transcription
-        "No OpenAI API key is stored. Add one in the language model settings." => {
-            "Kein OpenAI-API-Schlüssel hinterlegt. Bitte in den Sprachmodell-Einstellungen eintragen."
-        }
         "No cloud transcription model is selected." => {
             "Kein Cloud-Transkriptionsmodell ausgewählt."
         }
@@ -156,12 +153,6 @@ fn static_de(en: &str) -> Option<&'static str> {
         "Cloud transcription recognized no text." => "Cloud-Transkription hat keinen Text erkannt.",
         "No audio data available for cloud transcription." => {
             "Keine Audiodaten für die Cloud-Transkription vorhanden."
-        }
-        "The OpenAI API key is invalid or missing." => {
-            "Der OpenAI-API-Schlüssel ist ungültig oder fehlt."
-        }
-        "OpenAI rate limit reached. Try again later." => {
-            "OpenAI-Ratenlimit erreicht. Bitte später erneut versuchen."
         }
         // Generic runtime status
         "Ready" => "Bereit",
@@ -341,10 +332,22 @@ fn static_de(en: &str) -> Option<&'static str> {
 /// enough to anchor the match; every template is anchored at the start and
 /// the end of the message. Order matters: more specific templates first.
 const TEMPLATES_DE: &[(&str, &str)] = &[
-    // Cloud transcription
+    // Cloud transcription ({0} is the provider name, e.g. OpenAI or Mistral)
     (
-        "OpenAI rejected the transcription request (HTTP {0}).",
-        "OpenAI hat die Transkriptionsanfrage abgelehnt (HTTP {0}).",
+        "No {0} API key is stored. Add one in the language model settings.",
+        "Kein {0}-API-Schlüssel hinterlegt. Bitte in den Sprachmodell-Einstellungen eintragen.",
+    ),
+    (
+        "The {0} API key is invalid or missing.",
+        "Der {0}-API-Schlüssel ist ungültig oder fehlt.",
+    ),
+    (
+        "{0} rate limit reached. Try again later.",
+        "{0}-Ratenlimit erreicht. Bitte später erneut versuchen.",
+    ),
+    (
+        "{0} rejected the transcription request (HTTP {1}).",
+        "{0} hat die Transkriptionsanfrage abgelehnt (HTTP {1}).",
     ),
     (
         "Cloud transcription is unavailable right now (HTTP {0}).",
@@ -602,6 +605,44 @@ mod tests {
             translate(Lang::De, "Transcript ready."),
             "Transkript bereit."
         );
+    }
+
+    #[test]
+    fn cloud_transcription_errors_are_translated_for_every_provider() {
+        for provider in ["OpenAI", "Mistral"] {
+            assert_eq!(
+                translate(
+                    Lang::De,
+                    &format!(
+                        "No {provider} API key is stored. Add one in the language model settings."
+                    )
+                ),
+                format!(
+                    "Kein {provider}-API-Schlüssel hinterlegt. Bitte in den Sprachmodell-Einstellungen eintragen."
+                )
+            );
+            assert_eq!(
+                translate(
+                    Lang::De,
+                    &format!("The {provider} API key is invalid or missing.")
+                ),
+                format!("Der {provider}-API-Schlüssel ist ungültig oder fehlt.")
+            );
+            assert_eq!(
+                translate(
+                    Lang::De,
+                    &format!("{provider} rate limit reached. Try again later.")
+                ),
+                format!("{provider}-Ratenlimit erreicht. Bitte später erneut versuchen.")
+            );
+            assert_eq!(
+                translate(
+                    Lang::De,
+                    &format!("{provider} rejected the transcription request (HTTP 400).")
+                ),
+                format!("{provider} hat die Transkriptionsanfrage abgelehnt (HTTP 400).")
+            );
+        }
     }
 
     #[test]

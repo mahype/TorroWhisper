@@ -195,6 +195,8 @@ struct LanguageModelsManagerSheet: View {
     private func cloudTranscriptionTile(_ info: CloudTranscriptionModelDTO) -> some View {
         let isActive = model.settings.transcriptionBackend == .cloud
             && model.settings.cloudTranscription == info.ref
+        // The provider decides which stored key the model uses.
+        let keyState = info.hasKey ? L("Ready", locale: locale) : L("Needs API key", locale: locale)
 
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
@@ -205,9 +207,7 @@ struct LanguageModelsManagerSheet: View {
                         TorroStatusChip(text: L("Active", locale: locale), color: .green)
                     }
                 }
-                Text(info.hasKey
-                    ? L("Ready", locale: locale)
-                    : L("Needs API key", locale: locale))
+                Text(verbatim: "\(info.provider.displayName) · \(keyState)")
                     .font(.caption)
                     .foregroundStyle(info.hasKey ? AnyShapeStyle(.secondary) : AnyShapeStyle(.orange))
             }
