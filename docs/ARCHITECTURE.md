@@ -20,14 +20,18 @@ TorroWhisper is split into a **shared Rust core**, an **FFI bridge** that expose
 │  crates/torrowhisper-bridge  (staticlib + rlib)         │
 │                                                         │
 │  lib.rs          FFI entry points, BridgeRuntime        │
-│  dictation.rs    cpal capture + Parakeet/Whisper routing│
+│  dictation.rs    cpal capture + backend routing         │
 │  parakeet.rs     FluidAudio/Core ML transcription       │
+│  cloud_trans…    OpenAI speech-to-text (opt-in)         │
+│  streaming_…     live transcription while recording     │
 │  model_manager   Whisper model download & cleanup       │
 │  llm_model_…     Local LLM GGUF download & cleanup      │
 │  local_llm.rs    client for the LLM helper process      │
-│  post_processing Local + Ollama / LM Studio dispatcher  │
+│  llm/            providers, registry, Keychain          │
+│  pipeline/       dictionary → auto-correct → LLM        │
+│  plugin_api.rs   stable host→plugin contract            │
 │  remote_models   Ollama / LM Studio model listing       │
-│  autostart.rs    auto-launch wrapper (Dev fallback)     │
+│  autostart.rs    auto-launch wrapper (LaunchAgent)      │
 │  settings_store  settings.json read/write               │
 │  text_inserter   arboard + enigo (clipboard + paste)    │
 │  permission_…    TCC / platform-specific probes         │
@@ -44,9 +48,10 @@ TorroWhisper is split into a **shared Rust core**, an **FFI bridge** that expose
        │ pure-Rust types & enums
        ▼
 ┌─────────────────────────────────────────────────────────┐
-│  crates/torrowhisper-core  (no_std-friendly domain)     │
+│  crates/torrowhisper-core  (pure domain types, no I/O)  │
 │                                                         │
-│  AppSettings, ModelPreset, LlmPreset,                   │
+│  AppSettings, TranscriptionBackend, ParakeetModel,      │
+│  ModelPreset, ModelTier, LlmPreset, LlmModelRef,        │
 │  ProcessingMode, PostProcessingChoice,                  │
 │  CustomLlmModel, StartupBehavior, TriggerMode,          │
 │  WaveformStyle, WaveformColor, DeviceDto,               │
@@ -65,12 +70,15 @@ Key types:
 - `AppSettings` — the root of everything the user configures.
 - `StartupBehavior` — `AskOnFirstLaunch`, `LaunchAtLogin`, `ManualLaunch`.
 - `TriggerMode` — `PushToTalk`, `Toggle`.
-- `TranscriptionBackend` — `Parakeet` (Apple-Silicon default) or `Whisper` (Intel fallback and optional alternative).
-- `ParakeetModel` — `Ultra` (recommended), `Redux`, `V2`. Parakeet TDT v3 was removed; a stored `v3` deserializes as `Ultra`.
-- `ModelPreset` — the seven optional Whisper presets. Variant names are historical serde keys; the short name (`label`) is the Whisper model: Tiny → Tiny, Light → Base, Standard → Small, Quality → Medium, Large v3 Turbo Q5_0, Large v3 Turbo, Large v3.
+- `TranscriptionBackend` — `Parakeet` (Apple-Silicon default), `Whisper` (Intel default and optional alternative), or `Cloud` (opt-in; the model is chosen in `AppSettings::cloud_transcription`).
+- `CloudTranscriptionProvider` — currently only `OpenAi`; the curated models (*GPT-4o Transcribe*, *GPT-4o mini Transcribe*, *Whisper (OpenAI API)*) live in `CLOUD_TRANSCRIPTION_CATALOG`.
+- `ParakeetModel` — `Ultra` (default, recommended), `Redux` (experimental, macOS 15+), `V2` (English only, experimental), `V3` (deprecated, successor `Ultra`).
+- `ModelTier` — `Recommended`, `Stable`, `Experimental`, `Deprecated` (#67). Every model enum classifies itself through a `tier()` function, so all lists in the UI group models the same way.
+- `ModelPreset` — the seven optional Whisper presets. The enum variants (`Tiny`, `Light`, `Standard`, `Quality`, `LargeV3TurboQ5_0`, `LargeV3Turbo`, `LargeV3`) map to the display names *Whisper Tiny*, *Base*, *Small*, *Medium*, *Large v3 Turbo Q5_0*, *Large v3 Turbo*, and *Large v3*.
 - `LlmModelRef::AppleSystem` — the system-managed Apple Foundation Models post-processing backend.
-- `LlmPreset` — local Gemma 4 sizes (`Small`, `Medium`, `Large`).
-- `ProcessingMode` — a user-defined post-processing template: `id`, `name`, `prompt`, and an optional `post_processing_choice` that overrides the global backend for this Mode.
+- `LlmPreset` — downloadable Gemma 4 models: the current QAT Q4_0 builds `SmallQat` (E2B), `MediumQat` (E4B, recommended), and `LargeQat` (12B), plus the deprecated Q4_K_M presets `Small`, `Medium`, and `Large` (26B), each naming its QAT successor.
+- `LlmBackendKind` / `LlmModelRef` — every post-processing model source: Apple Foundation Models, local GGUF (preset or custom), Ollama, LM Studio, and the cloud providers OpenAI, Mistral, DeepSeek, Grok, Anthropic, and Gemini.
+- `ProcessingMode` — a user-defined post-processing template: `id`, `name`, `prompt`, an optional `post_processing_choice` that overrides the global model for this Mode, `dictionary_enabled`, and an ordered `pipeline` of stage steps (empty = the default order, see *Post-processing pipeline*).
 - `PostProcessingChoice` — tagged enum: `LocalPreset { preset }`, `LocalCustom { id }`, `Ollama { model_name }`, `LmStudio { model_name }`.
 - `CustomLlmModel` + `CustomLlmSource` — user-added local GGUF files (either `LocalPath` or `DownloadUrl`).
 - `WaveformStyle`, `WaveformColor` — recording-indicator presentation.
@@ -85,16 +93,31 @@ Module responsibilities:
 | Module | Responsibility |
 | --- | --- |
 | [lib.rs](../crates/torrowhisper-bridge/src/lib.rs) | FFI entry points, the `BridgeRuntime` aggregate that owns all subsystems |
-| [dictation.rs](../crates/torrowhisper-bridge/src/dictation.rs) | Mic capture via `cpal`, VAD-based silence detection, and routing to Parakeet or Whisper |
-| [parakeet.rs](../crates/torrowhisper-bridge/src/parakeet.rs) | Parakeet Ultra (post-trained NVIDIA Parakeet TDT v3) through FluidAudio, Core ML, and Apple Neural Engine; first-run preparation and process-lifetime state |
+| [dictation.rs](../crates/torrowhisper-bridge/src/dictation.rs) | Mic capture via `cpal`, VAD-based silence detection, and routing to Parakeet, Whisper, or cloud transcription |
+| [parakeet.rs](../crates/torrowhisper-bridge/src/parakeet.rs) | Parakeet models (Ultra, Redux, TDT v2, TDT v3) through FluidAudio, Core ML, and the Apple Neural Engine; first-run preparation and process-lifetime state |
+| [cloud_transcription.rs](../crates/torrowhisper-bridge/src/cloud_transcription.rs) | Opt-in cloud speech-to-text over the OpenAI `/audio/transcriptions` endpoint; a failed request is reported, never retried locally |
+| [streaming_transcription.rs](../crates/torrowhisper-bridge/src/streaming_transcription.rs) | Live transcription while recording (#41, Whisper only) |
+| [transcript_stabilizer.rs](../crates/torrowhisper-bridge/src/transcript_stabilizer.rs) | Splits live hypotheses into committed and still-revising text for the recording bubble |
+| [resampler.rs](../crates/torrowhisper-bridge/src/resampler.rs) | Incremental resampling of microphone audio to 16 kHz |
 | [model_manager.rs](../crates/torrowhisper-bridge/src/model_manager.rs) | Download, list, and delete Whisper `.bin` models |
 | [llm_model_manager.rs](../crates/torrowhisper-bridge/src/llm_model_manager.rs) | Download, list, and delete local LLM GGUF files (Gemma 4 presets and user-added custom models) |
 | [local_llm.rs](../crates/torrowhisper-bridge/src/local_llm.rs) | Client for the `torrowhisper-llm-helper` process (line-based JSON over stdin/stdout); idle-based auto-unload and cancellation by killing the helper. llama-cpp-2 lives only in the helper: its bundled ggml is incompatible with whisper-rs's, and linking both into one binary mixes the duplicated symbols and crashes the app |
-| [llm/apple_foundation.rs](../crates/torrowhisper-bridge/src/llm/apple_foundation.rs) | System-managed Apple Foundation Models provider for on-device post-processing |
-| [post_processing.rs](../crates/torrowhisper-bridge/src/post_processing.rs) | Applies the active `ProcessingMode`'s prompt via the resolved model provider; 45 s timeout; cancellable |
-| [remote_models.rs](../crates/torrowhisper-bridge/src/remote_models.rs) | Lists models exposed by a running Ollama or LM Studio endpoint for the backend picker |
-| [autostart.rs](../crates/torrowhisper-bridge/src/autostart.rs) | `auto-launch` crate wrapper; writes a `LaunchAgent` plist on macOS, XDG autostart on Linux, registry on Windows. Used as a fallback when the app is **not** running from a `.app` bundle. |
-| [settings_store.rs](../crates/torrowhisper-bridge/src/settings_store.rs) | Reads/writes `~/Library/Application Support/torrowhisper/settings.json` |
+| [llm/](../crates/torrowhisper-bridge/src/llm/) | Post-processing providers: [apple_foundation.rs](../crates/torrowhisper-bridge/src/llm/apple_foundation.rs) (Apple Foundation Models), [ollama.rs](../crates/torrowhisper-bridge/src/llm/ollama.rs), [lm_studio.rs](../crates/torrowhisper-bridge/src/llm/lm_studio.rs), [anthropic.rs](../crates/torrowhisper-bridge/src/llm/anthropic.rs), [gemini.rs](../crates/torrowhisper-bridge/src/llm/gemini.rs), [openai_compatible.rs](../crates/torrowhisper-bridge/src/llm/openai_compatible.rs) (OpenAI, Mistral, DeepSeek, Grok); [registry.rs](../crates/torrowhisper-bridge/src/llm/registry.rs) builds one list of all local and cloud models; [keychain.rs](../crates/torrowhisper-bridge/src/llm/keychain.rs) stores API keys in the macOS Keychain; [context_budget.rs](../crates/torrowhisper-bridge/src/llm/context_budget.rs) splits long dictations for small context windows |
+| [pipeline/](../crates/torrowhisper-bridge/src/pipeline/) | Post-processing pipeline: runner, `PipelineContext`, and the built-in stages [dictionary](../crates/torrowhisper-bridge/src/pipeline/stages/dictionary.rs), [auto_correct](../crates/torrowhisper-bridge/src/pipeline/stages/auto_correct.rs), and [llm](../crates/torrowhisper-bridge/src/pipeline/stages/llm.rs) |
+| [dictionary.rs](../crates/torrowhisper-bridge/src/dictionary.rs) | User-defined word replacements (used by the dictionary stage) |
+| [plugin_api.rs](../crates/torrowhisper-bridge/src/plugin_api.rs) | Stable host→plugin API (`PluginHost`), see [PLUGIN_API.md](PLUGIN_API.md); [plugin_log.rs](../crates/torrowhisper-bridge/src/plugin_log.rs) is the logging facade for plugins |
+| [remote_models.rs](../crates/torrowhisper-bridge/src/remote_models.rs) | Lists models exposed by a running Ollama or LM Studio endpoint for the model picker |
+| [history_store.rs](../crates/torrowhisper-bridge/src/history_store.rs) | Dictation history (`history.json`) |
+| [audio_export.rs](../crates/torrowhisper-bridge/src/audio_export.rs) | Optional export of dictations as MP3 and/or `.txt` |
+| [focus_probe.rs](../crates/torrowhisper-bridge/src/focus_probe.rs) | Asks the accessibility API whether the focused element takes text; otherwise the dictation goes to the clipboard |
+| [latency.rs](../crates/torrowhisper-bridge/src/latency.rs) | Privacy-safe timing diagnostics (counters only, no audio or transcripts) |
+| [diagnostics.rs](../crates/torrowhisper-bridge/src/diagnostics.rs) | Runtime diagnostics for the log file |
+| [logging.rs](../crates/torrowhisper-bridge/src/logging.rs) | File logging to `~/Library/Logs/TorroWhisper/torrowhisper.log`, with rotation |
+| [session_marker.rs](../crates/torrowhisper-bridge/src/session_marker.rs) | Detects sessions that ended without a clean shutdown |
+| [benchmark.rs](../crates/torrowhisper-bridge/src/benchmark.rs) | Whisper model and thread-count benchmark (#43) |
+| [i18n.rs](../crates/torrowhisper-bridge/src/i18n.rs) | Translates user-visible bridge strings at the FFI boundary |
+| [autostart.rs](../crates/torrowhisper-bridge/src/autostart.rs) | `auto-launch` crate wrapper: writes a per-user `LaunchAgent` plist on macOS (XDG autostart on Linux, registry on Windows) and refreshes a stale program path on launch. See [Autostart](#autostart). |
+| [settings_store.rs](../crates/torrowhisper-bridge/src/settings_store.rs) | Reads/writes `settings.json` in the app's Application Support folder |
 | [text_inserter.rs](../crates/torrowhisper-bridge/src/text_inserter.rs) | `arboard` (clipboard) + `enigo` (simulated paste); clipboard fallback when paste fails |
 | [permission_diagnostics.rs](../crates/torrowhisper-bridge/src/permission_diagnostics.rs) | Platform-specific permission probing (TCC on macOS) |
 
@@ -107,13 +130,15 @@ Key files:
 | File | Responsibility |
 | --- | --- |
 | [TorroWhisperApp.swift](../apps/torrowhisper-macos/Sources/TorroWhisper/TorroWhisperApp.swift) | `@main` entry point |
-| [AppDelegate.swift](../apps/torrowhisper-macos/Sources/TorroWhisper/AppDelegate.swift) | Menu bar icon, window lifecycle, login-item bootstrap |
+| [AppDelegate.swift](../apps/torrowhisper-macos/Sources/TorroWhisper/AppDelegate.swift) | Menu bar icon, window lifecycle |
 | [BridgeClient.swift](../apps/torrowhisper-macos/Sources/TorroWhisper/BridgeClient.swift) | Typed wrapper around every `ow_*` FFI call |
 | [BridgeModels.swift](../apps/torrowhisper-macos/Sources/TorroWhisper/BridgeModels.swift) | `Codable` DTOs matching the Rust side |
 | [AppModel.swift](../apps/torrowhisper-macos/Sources/TorroWhisper/AppModel.swift) | Observable state for the UI |
-| [SettingsView.swift](../apps/torrowhisper-macos/Sources/TorroWhisper/SettingsView.swift) | Settings window with a sidebar-driven `SettingsSection` switch (Recording, Modes, Language Models, Start & Behavior, Updates, Diagnostics, Help) |
+| [SettingsView.swift](../apps/torrowhisper-macos/Sources/TorroWhisper/SettingsView.swift) | Settings window with a sidebar-driven `SettingsSection` switch (Overview, Recording, Post-processing, Dictionary, History, Language models, Start & behavior, Updates, Diagnostics, Help) |
 | [AppUIComponents.swift](../apps/torrowhisper-macos/Sources/TorroWhisper/AppUIComponents.swift) | Shared settings primitives and the Mode-Editor sheet (create / edit / delete a `ProcessingMode`) |
-| [LanguageModelsManagerSheet.swift](../apps/torrowhisper-macos/Sources/TorroWhisper/LanguageModelsManagerSheet.swift) | Unified Whisper + local LLM model management (download / delete / import custom GGUF) |
+| [LanguageModelsManagerSheet.swift](../apps/torrowhisper-macos/Sources/TorroWhisper/LanguageModelsManagerSheet.swift) | Unified model management for transcription and post-processing models, grouped by tier (download / delete / import custom GGUF) |
+| [CloudModelsSheet.swift](../apps/torrowhisper-macos/Sources/TorroWhisper/CloudModelsSheet.swift) | Cloud models and API-key entry (Keychain-backed) |
+| [SingleInstanceGuard.swift](../apps/torrowhisper-macos/Sources/TorroWhisper/SingleInstanceGuard.swift) | Refuses to start a second app instance |
 | [RecordingIndicatorView.swift](../apps/torrowhisper-macos/Sources/TorroWhisper/RecordingIndicatorView.swift) | Floating live waveform indicator with phase-specific styling (recording / transcribing / post-processing / model-not-ready) |
 | [HotkeyRecorderField.swift](../apps/torrowhisper-macos/Sources/TorroWhisper/HotkeyRecorderField.swift) / [HotkeyAssignmentAdvisor.swift](../apps/torrowhisper-macos/Sources/TorroWhisper/HotkeyAssignmentAdvisor.swift) | Inline hotkey capture with collision and single-key warnings |
 | [UpdaterController.swift](../apps/torrowhisper-macos/Sources/TorroWhisper/UpdaterController.swift), [UpdatesSettingsView.swift](../apps/torrowhisper-macos/Sources/TorroWhisper/UpdatesSettingsView.swift) | Sparkle integration (see *Auto-updates* below) |
@@ -143,40 +168,49 @@ The `BridgeRuntime` lives in a `thread_local! RefCell` on the bridge side. All F
 
 | Location | Content |
 | --- | --- |
-| `~/Library/Application Support/torrowhisper/settings.json` | `AppSettings` — hotkey, input device, Whisper / LLM presets, Modes, post-processing backend, startup behavior, waveform, VAD |
-| FluidAudio cache under Application Support | Downloaded and Core-ML-compiled Parakeet assets on Apple Silicon |
-| `~/Library/Application Support/torrowhisper/models/` | Optional Whisper `.bin` files **and** local LLM `.gguf` files (Gemma 4 presets plus any user-added custom models) |
-| `~/Library/LaunchAgents/torrowhisper.plist` | *Dev fallback* — written by the `auto-launch` crate when the app runs outside a `.app` bundle |
-| macOS Login Items database (`sfltool dumpbtm`) | *Production* — registered via `SMAppService` from the Swift side when the app runs from a signed bundle |
+| `~/Library/Application Support/com.gettorro.TorroWhisper/settings.json` | `AppSettings` — hotkey, input device, models, Modes, post-processing backend, startup behavior, waveform, VAD |
+| `~/Library/Application Support/com.gettorro.TorroWhisper/history.json` | Dictation history (if enabled) |
+| `~/Library/Application Support/com.gettorro.TorroWhisper/models/` | Optional Whisper `.bin` files |
+| `~/Library/Application Support/com.gettorro.TorroWhisper/llm-models/` | Local LLM `.gguf` files (Gemma 4 presets; user-added models under `custom/`) |
+| `~/Library/Application Support/FluidAudio/Models/` | Downloaded and Core-ML-compiled Parakeet assets on Apple Silicon |
+| `~/Library/Application Support/torrowhisper/instance.lock` | Single-instance lock (see [DEVELOPMENT.md](DEVELOPMENT.md#running-tests)) |
+| `~/Library/Logs/TorroWhisper/torrowhisper.log` | Log file |
+| macOS Keychain | API keys for cloud providers — never in `settings.json` |
+| `~/Library/LaunchAgents/TorroWhisper.plist` | Autostart entry, written by the `auto-launch` crate |
 
 The bridge is the source of truth for settings; the Swift UI reads via `ow_load_settings` and writes via `ow_save_settings`. The UI does not keep its own copy.
 
-## Autostart: two paths, one user-facing switch
+## Autostart
 
-macOS offers two autostart mechanisms, and TorroWhisper uses both depending on how it was launched:
+Autostart has a single mechanism: the Rust `auto-launch` crate ([autostart.rs](../crates/torrowhisper-bridge/src/autostart.rs)) writes a per-user **LaunchAgent** to `~/Library/LaunchAgents/TorroWhisper.plist`. Its program path is the running executable (`env::current_exe()`) plus the `--hidden` flag, so the app starts in the menu bar only. This applies to the installed `.app` and to development builds alike — there is no separate `SMAppService` path.
 
-1. **`SMAppService.mainApp`** (production, macOS 13+) — used when the executable lives inside `TorroWhisper.app/Contents/MacOS/`. The Swift layer calls `register()`/`unregister()` directly; the user-facing switch in Settings routes to this path.
-2. **`LaunchAgent` plist** (dev fallback) — used when running via `swift run` during development. The Rust `auto-launch` crate writes `~/Library/LaunchAgents/torrowhisper.plist` pointing at the raw executable.
-
-The Swift UI picks the mechanism based on the `autostart_mechanism` field returned by the bridge. Users never see the distinction — they just see *Launch at login* in Settings.
+- Settings shows a plain *Launch at login* toggle that maps to `StartupBehavior::LaunchAtLogin` / `ManualLaunch` (`AskOnFirstLaunch` remains as a legacy value that leaves the OS state unchanged).
+- On every launch with autostart enabled, the bridge compares the program path in the plist with the current executable and re-registers it if they differ. Moving the app therefore keeps autostart working — but it also means a development build launched with the shared settings rewrites the entry to its own path. [AGENTS.md](../AGENTS.md#testinstanzen-der-app-starten) describes how to handle that.
 
 ## Post-processing pipeline
 
-After a raw transcript is produced, `post_processing::process_text` runs the **active** `ProcessingMode`'s prompt against a language model. Selection works in two layers:
+After a raw transcript is produced, the bridge runs the **active** `ProcessingMode` through an ordered pipeline of stages ([pipeline/](../crates/torrowhisper-bridge/src/pipeline/), #16):
 
-1. **Which Mode?** Exactly one Mode is active at any time; users switch Modes from the menu bar or the Modes tab. Modes are pure prompt templates — removing a Mode does not remove its associated LLM.
-2. **Which backend?** A Mode may carry an optional `post_processing_choice`. If set, that choice wins. Otherwise the global post-processing backend from settings is used. The global backend can itself be *off*, in which case the raw transcript is returned unchanged.
+1. **`dictionary`** — the user's word replacements.
+2. **`auto_correct`** — optional cleanup; modes `off` and `llm` (a `spell_check` mode is a placeholder that is skipped for now).
+3. **`llm`** — applies the Mode's prompt through the resolved model provider.
 
-`PostProcessingChoice` is a tagged enum that maps 1:1 to a backend:
+A Mode may store its own ordered list of steps (each with `enabled` and stage config). If the list is empty, the pipeline is synthesized from the legacy fields in the order above, so the global post-processing switch keeps working. Unknown stage ids are skipped. If the pipeline fails, the raw transcript is used.
 
-| Variant | Backend |
+Which model the `llm` stage uses is resolved in two layers:
+
+1. **Which Mode?** Exactly one Mode is active at any time; users switch Modes from the menu bar or the Post-processing tab. Modes are pure prompt templates — removing a Mode does not remove its model.
+2. **Which model?** A Mode may carry its own model choice. If set, that choice wins; otherwise the global post-processing model from settings is used. Post-processing can also be *off*, in which case the raw transcript is returned unchanged.
+
+| Model source | Backend |
 | --- | --- |
-| `LocalPreset { preset }` | `local_llm` loads the matching Gemma 4 GGUF via `llama-cpp-2` (Metal-accelerated) and runs inference in-process. The model stays resident and auto-unloads after the `local_llm_auto_unload_secs` idle window. |
-| `LocalCustom { id }` | Same code path as `LocalPreset`, but resolves to a user-provided GGUF file registered in `CustomLlmModel`. |
-| `Ollama { model_name }` | HTTP POST to the configured Ollama endpoint (default `http://127.0.0.1:11434/api/chat`). |
-| `LmStudio { model_name }` | HTTP POST to the configured LM Studio endpoint (default `http://127.0.0.1:1234/v1/chat/completions`, OpenAI-compatible). |
+| Apple Foundation Models | On-device system model on supported Macs (macOS 26 SDK build); long dictations are split to fit the context window |
+| Local preset / custom GGUF | Runs in the separate `torrowhisper-llm-helper` process (llama-cpp-2, Metal). The helper stays resident and auto-unloads after the `local_llm_auto_unload_secs` idle window. Its chat format is currently fixed to Gemma's |
+| Ollama | HTTP to the configured endpoint (default `http://127.0.0.1:11434`) |
+| LM Studio | HTTP to the configured endpoint (default `http://127.0.0.1:1234`, OpenAI-compatible) |
+| Cloud (OpenAI, Mistral, DeepSeek, Grok, Anthropic, Gemini) | HTTPS to the vendor API, authenticated with the key from the macOS Keychain |
 
-All backends respect a **45-second timeout** and a shared `Arc<AtomicBool>` cancellation flag, so the UI can abort post-processing if the user cancels dictation mid-run.
+HTTP requests use a **45-second timeout**, and a shared cancellation flag lets the UI abort post-processing if the user cancels dictation mid-run.
 
 ## Auto-updates (Sparkle)
 
@@ -202,4 +236,4 @@ The app ships with **English (source)** and **German** translations. The Rust br
 
 ## Cross-platform outlook
 
-The bridge already has `#[cfg(target_os = …)]` blocks for Linux and Windows in `autostart.rs` and `permission_diagnostics.rs`. What's missing is a UI shell for each. The same `libtorrowhisper_bridge` static library and the same FFI contract will back those shells — only the UI layer changes.
+The bridge already has `#[cfg(target_os = …)]` blocks for Linux and Windows in `autostart.rs` and `permission_diagnostics.rs`. What's missing is a UI shell for each; a Rust desktop UI for Windows and Linux is in planning in [#99](https://github.com/mahype/TorroWhisper/issues/99). The same `libtorrowhisper_bridge` static library and the same FFI contract will back those shells — only the UI layer changes.

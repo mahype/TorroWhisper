@@ -96,7 +96,10 @@ let host = BridgeHost::new("mein_plugin", settings.clone());
 `available_models()` liefert dieselbe Liste, die auch die Einstellungs-UI zeigt —
 zusammengebaut in `crates/torrowhisper-bridge/src/llm/registry.rs`. Sie enthält:
 
-- **Lokale Presets** — Gemma-Varianten (`LlmPreset::Small/Medium/Large`).
+- **Apple Foundation Models** — das systemeigene Modell (`apple_foundation:system`),
+  sofern macOS es bereitstellt.
+- **Lokale Presets** — Gemma 4 als QAT-Q4_0-Builds (`LlmPreset::SmallQat/MediumQat/LargeQat`
+  = E2B/E4B/12B) plus die veralteten Q4_K_M-Presets (`LlmPreset::Small/Medium/Large`).
 - **Eigene GGUF-Modelle** — alles aus `AppSettings.custom_llm_models`.
 - **Cloud-Modelle** — kuratierte Defaults pro Anbieter (Claude, GPT, Mistral,
   DeepSeek, Grok, Gemini).
@@ -106,10 +109,10 @@ Jeder Eintrag ist ein `LlmRegistryEntryDto`
 
 | Feld | Bedeutung |
 |------|-----------|
-| `stable_id` | Kanonisches Auswahl-Token, z. B. `local_preset:medium`, `anthropic:claude-opus-4-8`. |
+| `stable_id` | Kanonisches Auswahl-Token, z. B. `local_preset:MediumQat`, `anthropic:claude-opus-4-8`. |
 | `model_ref` | Backend-konkrete Referenz (`LlmModelRef`) — wird an `chat`/`generate` übergeben. |
 | `backend_kind` | Taxonomie (`LocalGguf`, `Ollama`, `OpenAi`, `Anthropic`, `Gemini`, …). |
-| `display_name` | Anzeigename, z. B. „Gemma 4 Medium“, „GPT-4o mini“. |
+| `display_name` | Anzeigename, z. B. „Gemma 4 E4B (5.2 GB)“, „Claude Sonnet 4.6“. |
 | `detail` | Zweite Zeile: Größe / Quant / „Cloud · needs API key“. |
 | `availability` | Siehe Tabelle unten. |
 | `progress_basis_points` | Download-Fortschritt 0..=10000 (nur bei `Downloading`). |
