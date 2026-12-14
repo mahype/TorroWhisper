@@ -38,6 +38,7 @@ mod streaming_transcription;
 #[allow(dead_code)]
 mod text_inserter;
 mod transcript_stabilizer;
+mod voice_chat_mute;
 
 use std::{
     cell::RefCell,
@@ -58,7 +59,8 @@ use torrowhisper_core::{
     AppSettings, CustomLlmSource, CustomLlmStatusDto, DeviceDto, DiagnosticsDto, HistoryEntry,
     LlmModelStatusDto, LlmPreset, LlmRegistryEntryDto, ModelPreset, ModelStatusDto,
     ParakeetModelStatusDto, RecordingLevelsDto, RemoteModelBackend, RemoteModelDto,
-    RuntimeStatusDto, StageTimingDto, StreamingTranscriptDto, TranscriptionBackend,
+    RuntimeStatusDto, StageTimingDto, StreamingTranscriptDto, TranscriptionBackend, TriggerMode,
+    VoiceChatDeviceDto,
 };
 
 /// Parakeet runs only on Apple Silicon; elsewhere Whisper is recommended.
@@ -213,6 +215,8 @@ impl BridgeRuntime {
         {
             last_status = err;
         }
+
+        voice_chat_mute::configure(&settings, dictation.active_input_device_name());
 
         Self {
             autostart,
@@ -398,6 +402,15 @@ impl BridgeRuntime {
                     if !self.dictation.is_recording() && !self.dictation.is_transcribing() {
                         self.reset_cancellation();
                     }
+                    // A press that starts a recording mutes the voice chat
+                    // *before* the recording starts (#106). Usually the
+                    // hotkey handler already did that at the key press; this
+                    // is then a no-op.
+                    let starts_recording = self.settings.trigger_mode == TriggerMode::PushToTalk
+                        || !self.dictation.is_recording();
+                    if starts_recording {
+                        self.engage_voice_chat_mute();
+                    }
                     let outcomes = self.dictation.handle_hotkey(&self.settings, true);
                     self.apply_dictation_outcomes(outcomes);
                 }
@@ -414,6 +427,21 @@ impl BridgeRuntime {
         if self.settings.input_device_name != previous_input_device {
             let _ = settings_store::save(&self.settings);
         }
+
+        self.sync_voice_chat_mute();
+    }
+
+    /// Mutes the voice-chat device right before a recording starts (#106).
+    fn engage_voice_chat_mute(&mut self) {
+        voice_chat_mute::configure(&self.settings, self.dictation.active_input_device_name());
+        voice_chat_mute::engage_for_dictation();
+    }
+
+    /// Restores the voice-chat device as soon as no recording runs any more
+    /// — whichever way it ended (#106) — and keeps its settings current.
+    fn sync_voice_chat_mute(&mut self) {
+        voice_chat_mute::configure(&self.settings, self.dictation.active_input_device_name());
+        voice_chat_mute::reconcile(self.dictation.is_recording());
     }
 
     fn apply_dictation_outcomes(&mut self, outcomes: Vec<DictationOutcome>) {
@@ -589,6 +617,7 @@ impl BridgeRuntime {
         if !self.last_status.starts_with("Dictation cancelled") {
             self.last_status = "Dictation cancelled.".to_owned();
         }
+        self.sync_voice_chat_mute();
         Ok(self.last_status.clone())
     }
 
@@ -792,6 +821,8 @@ impl BridgeRuntime {
         settings_store::save(&next_settings)
             .map_err(|err| format!("Settings could not be saved: {err}"))?;
         self.settings = next_settings;
+        // Turning the mute off during a recording restores right away (#106).
+        self.sync_voice_chat_mute();
 
         match self.autostart.sync_saved_settings(&self.settings) {
             Ok(Some(message)) => self.last_status = message,
@@ -870,6 +901,8 @@ impl BridgeRuntime {
         if self.settings.input_device_name != previous_input_device {
             let _ = settings_store::save(&self.settings);
         }
+        // A failed mic switch ends the recording: restore the voice chat.
+        self.sync_voice_chat_mute();
         let lang = i18n::lang(&self.settings);
         event.map(|mut event| {
             event.message = i18n::translate(lang, &event.message);
@@ -1209,20 +1242,42 @@ impl BridgeRuntime {
     fn start_dictation(&mut self) -> Result<String, String> {
         self.poll();
         self.reset_cancellation();
-        let message = self.dictation.start_recording(&self.settings)?;
+        // Menu / `ow_start_dictation`: mute before the recording starts (#106).
+        if !self.dictation.is_recording() {
+            self.engage_voice_chat_mute();
+        }
+        let result = self.dictation.start_recording(&self.settings);
+        // A start that failed after the mute restores immediately.
+        self.sync_voice_chat_mute();
+        let message = result?;
         self.last_status = message.clone();
         Ok(message)
     }
 
     fn stop_dictation(&mut self) -> Result<String, String> {
         self.poll();
-        let outcomes = self.dictation.stop_recording_and_transcribe(
+        let result = self.dictation.stop_recording_and_transcribe(
             &self.settings,
             "menu bar action",
             dictation::RecordingCue::Stop,
-        )?;
-        self.apply_dictation_outcomes(outcomes);
+        );
+        // Restore at the end of the recording, not after transcription.
+        self.sync_voice_chat_mute();
+        self.apply_dictation_outcomes(result?);
         Ok(self.last_status.clone())
+    }
+
+    fn list_voice_chat_devices(&mut self) -> Vec<VoiceChatDeviceDto> {
+        self.poll();
+        voice_chat_mute::list_devices()
+    }
+
+    fn set_voice_chat_test_mute(&mut self, uid: &str, muted: bool) -> Result<String, String> {
+        self.poll();
+        let lang = i18n::lang(&self.settings);
+        voice_chat_mute::set_test_mute(uid, muted)
+            .map(|message| i18n::translate(lang, &message))
+            .map_err(|err| i18n::translate(lang, &err))
     }
 
     fn recording_levels(&mut self) -> RecordingLevelsDto {
@@ -1265,6 +1320,7 @@ impl BridgeRuntime {
         let is_transcribing = self.dictation.is_transcribing();
         let is_post_processing = self.post_processing_rx.is_some();
         let lang = i18n::lang(&self.settings);
+        let (voice_chat_mute_notice_count, voice_chat_mute_notice) = voice_chat_mute::notice();
         RuntimeStatusDto {
             last_dictation_error: i18n::translate(lang, &self.last_dictation_error),
             dictation_error_count: self.dictation_error_count,
@@ -1306,6 +1362,8 @@ impl BridgeRuntime {
             dictation_model_warming: self.dictation.is_model_warming(),
             silent_recording_count: self.silent_recording_count,
             silent_recording_device: self.silent_recording_device.clone(),
+            voice_chat_mute_notice_count,
+            last_voice_chat_mute_notice: i18n::translate(lang, &voice_chat_mute_notice),
         }
     }
 
@@ -1343,6 +1401,9 @@ fn current_unix_seconds() -> i64 {
 
 mod hotkey {
     use super::*;
+    use std::sync::mpsc::{Receiver, channel};
+    use std::sync::{Mutex, OnceLock};
+    use std::time::Instant;
 
     pub enum HotKeyAction {
         Pressed,
@@ -1355,8 +1416,48 @@ mod hotkey {
         registered_text: Option<String>,
     }
 
+    /// Id of the registered dictation hotkey for the event handler; `None`
+    /// while no hotkey is registered (e.g. suspended for capture).
+    static REGISTERED_ID: Mutex<Option<u32>> = Mutex::new(None);
+
+    /// Hotkey events forwarded by the handler, drained by `poll_actions`.
+    static EVENTS: OnceLock<Mutex<Receiver<GlobalHotKeyEvent>>> = OnceLock::new();
+
+    /// Routes hotkey events through our own handler instead of the crate's
+    /// channel. The handler runs the moment macOS delivers the key press
+    /// and mutes the voice chat right there (#106) — without waiting for the
+    /// app's next status poll (up to ~350 ms later), which is when the
+    /// press is turned into a recording. Event semantics for `poll_actions`
+    /// stay exactly as before: every event is forwarded unchanged.
+    fn install_event_handler() {
+        EVENTS.get_or_init(|| {
+            let (tx, rx) = channel::<GlobalHotKeyEvent>();
+            GlobalHotKeyEvent::set_event_handler(Some(move |event: GlobalHotKeyEvent| {
+                if event.state == HotKeyState::Pressed && is_registered_id(event.id) {
+                    crate::voice_chat_mute::engage_from_hotkey(Instant::now());
+                }
+                let _ = tx.send(event);
+            }));
+            Mutex::new(rx)
+        });
+    }
+
+    fn is_registered_id(id: u32) -> bool {
+        REGISTERED_ID
+            .lock()
+            .map(|registered| *registered == Some(id))
+            .unwrap_or(false)
+    }
+
+    fn set_registered_id(id: Option<u32>) {
+        if let Ok(mut registered) = REGISTERED_ID.lock() {
+            *registered = id;
+        }
+    }
+
     impl HotKeyController {
         pub fn new() -> Result<Self, String> {
+            install_event_handler();
             let manager = GlobalHotKeyManager::new().map_err(|err| err.to_string())?;
             Ok(Self {
                 manager,
@@ -1375,6 +1476,7 @@ mod hotkey {
             }
 
             if let Some(old) = self.registered_hotkey.take() {
+                set_registered_id(None);
                 self.manager
                     .unregister(old)
                     .map_err(|err| format!("Previous hotkey could not be unregistered: {err}"))?;
@@ -1392,6 +1494,7 @@ mod hotkey {
                 )
             })?;
 
+            set_registered_id(Some(parsed.id()));
             self.registered_hotkey = Some(parsed);
             self.registered_text = Some(settings.hotkey.clone());
             Ok(())
@@ -1410,6 +1513,7 @@ mod hotkey {
         /// reaching the capture field. `apply_settings`/`force_reapply`
         /// restores the registrations.
         pub fn suspend(&mut self) {
+            set_registered_id(None);
             if let Some(old) = self.registered_hotkey.take() {
                 let _ = self.manager.unregister(old);
             }
@@ -1419,7 +1523,13 @@ mod hotkey {
         pub fn poll_actions(&mut self) -> Vec<HotKeyAction> {
             let mut actions = Vec::new();
 
-            while let Ok(event) = GlobalHotKeyEvent::receiver().try_recv() {
+            let Some(events) = EVENTS.get() else {
+                return actions;
+            };
+            let Ok(receiver) = events.lock() else {
+                return actions;
+            };
+            while let Ok(event) = receiver.try_recv() {
                 if self
                     .registered_hotkey
                     .as_ref()
@@ -1643,6 +1753,12 @@ struct ApiKeyBackendRequest {
     backend: torrowhisper_core::LlmBackendKind,
 }
 
+#[derive(Deserialize)]
+struct VoiceChatTestMuteRequest {
+    uid: String,
+    muted: bool,
+}
+
 #[derive(Serialize)]
 struct SessionStartResponse {
     previous_ended_abnormally: bool,
@@ -1700,6 +1816,9 @@ pub extern "C" fn ow_plugin_log(request_json: *const c_char) -> *mut c_char {
 pub extern "C" fn ow_session_started() -> *mut c_char {
     logging::init();
     let previous_ended_abnormally = session_marker::session_started();
+    // A voice chat muted by a session that died mid-dictation is restored
+    // before anything else can mute again (#106).
+    voice_chat_mute::recover_from_crash();
     // Start the once-per-minute diagnostics heartbeat now that a session is
     // live (#39, Part B). Idempotent, so repeated calls spawn no extra thread.
     diagnostics::start_heartbeat();
@@ -1714,6 +1833,35 @@ pub extern "C" fn ow_session_started() -> *mut c_char {
 /// Records a clean shutdown. The host app calls this from
 /// `applicationWillTerminate` so the next launch does not report an
 /// abnormal end.
+/// Input devices for the voice-chat mute setup (#106), with mute capability
+/// and whether TorroWhisper records from them.
+#[unsafe(no_mangle)]
+pub extern "C" fn ow_list_voice_chat_devices() -> *mut c_char {
+    response_ok(with_runtime_value(BridgeRuntime::list_voice_chat_devices))
+}
+
+/// Starts (`muted: true`) or ends (`muted: false`) the setup sheet's test
+/// mute of one device (#106).
+#[unsafe(no_mangle)]
+pub extern "C" fn ow_set_voice_chat_test_mute(request_json: *const c_char) -> *mut c_char {
+    let result =
+        parse_json_arg::<VoiceChatTestMuteRequest>(request_json, "VoiceChatTestMuteRequest")
+            .and_then(|request| {
+                with_runtime(|runtime| {
+                    runtime.set_voice_chat_test_mute(&request.uid, request.muted)
+                })
+            });
+    response_from_result(result)
+}
+
+/// Restores a voice chat muted by TorroWhisper right away — called by the
+/// host app on quit and before system sleep (#106).
+#[unsafe(no_mangle)]
+pub extern "C" fn ow_release_voice_chat_mute() -> *mut c_char {
+    logging::init();
+    response_ok(voice_chat_mute::release_all())
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn ow_session_ended_cleanly() -> *mut c_char {
     logging::init();

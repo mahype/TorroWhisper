@@ -45,6 +45,9 @@ final class AppModel: ObservableObject {
 
     var onStateChanged: (() -> Void)?
     var onMicSwitched: ((MicSwitchNotification) -> Void)?
+    /// Fired with a localized hint when muting the voice chat was skipped
+    /// (device missing, or it is the dictation microphone) (#106).
+    var onVoiceChatMuteNotice: ((String) -> Void)?
     /// Fired when the microphone delivers no audio — muted at the CoreAudio
     /// level at recording start, or after a recording came back as pure
     /// silence, with the cause narrowed down as far as possible (#76).
@@ -57,6 +60,7 @@ final class AppModel: ObservableObject {
     private var pendingAutoSaveTask: Task<Void, Never>?
     private static let autoSaveDebounceNanoseconds: UInt64 = 500_000_000
     private var lastSeenMicSwitchEventCount: UInt64 = 0
+    private var lastSeenVoiceChatMuteNoticeCount: UInt64 = 0
     private var lastSeenDictationErrorCount: UInt64 = 0
     private var lastSeenSilentRecordingCount: UInt64 = 0
     private var wasRecording = false
@@ -1018,6 +1022,7 @@ final class AppModel: ObservableObject {
             diagnostics = try bridge.runPermissionDiagnostics()
             runtime = try bridge.getRuntimeStatus()
             lastSeenMicSwitchEventCount = runtime.micSwitchEventCount
+            lastSeenVoiceChatMuteNoticeCount = runtime.voiceChatMuteNoticeCount
             lastSeenDictationErrorCount = runtime.dictationErrorCount
             lastSeenSilentRecordingCount = runtime.silentRecordingCount
             wasRecording = runtime.isRecording
@@ -1084,6 +1089,7 @@ final class AppModel: ObservableObject {
                     changed = true
             }
             checkMicSwitchEvent()
+            checkVoiceChatMuteNotice()
             checkRecordingStartMute()
             checkSilentRecordingEvent()
             checkDictationErrorEvent()
@@ -1206,6 +1212,39 @@ final class AppModel: ObservableObject {
         guard runtime.clipboardNoticeCount != lastSeenClipboardNoticeCount else { return }
         lastSeenClipboardNoticeCount = runtime.clipboardNoticeCount
         clipboardNoticeOccurredAt = Date()
+    }
+
+    private func checkVoiceChatMuteNotice() {
+        let current = runtime.voiceChatMuteNoticeCount
+        guard current != lastSeenVoiceChatMuteNoticeCount else { return }
+        lastSeenVoiceChatMuteNoticeCount = current
+        let message = runtime.lastVoiceChatMuteNotice
+        guard !message.isEmpty else { return }
+        onVoiceChatMuteNotice?(message)
+    }
+
+    // MARK: Voice chat mute (#106)
+
+    func listVoiceChatDevices() -> [VoiceChatDeviceDTO] {
+        (try? bridge.listVoiceChatDevices()) ?? []
+    }
+
+    func setVoiceChatTestMute(uid: String, muted: Bool) throws -> String {
+        try bridge.setVoiceChatTestMute(uid: uid, muted: muted)
+    }
+
+    /// Turns the voice-chat mute on or off. Turning it on without a chosen
+    /// device does nothing — the caller opens the setup instead.
+    func setMuteVoiceChatWhileDictating(_ enabled: Bool) {
+        guard !enabled || !VoiceChatMuteSetup.needsSetup(settings) else { return }
+        settings.muteVoiceChatWhileDictating = enabled
+        requestAutoSave()
+    }
+
+    /// Commits the device chosen in the setup and turns the mute on.
+    func useVoiceChatDevice(_ device: VoiceChatDeviceDTO) {
+        settings = VoiceChatMuteSetup.applying(device, to: settings)
+        requestAutoSave()
     }
 
     private func checkMicSwitchEvent() {

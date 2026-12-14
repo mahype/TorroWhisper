@@ -1167,6 +1167,17 @@ pub struct AppSettings {
     /// System output volume while recording, relative to the volume that was
     /// active when the recording started. `100` leaves it unchanged; `0` mutes.
     pub recording_output_volume_percent: u32,
+    /// Mute the input of another voice chat (e.g. a virtual loopback device
+    /// that the ChatGPT desktop app records from) while dictating (#106).
+    /// TorroWhisper sets `kAudioDevicePropertyMute` on that device itself;
+    /// it never runs user-supplied commands.
+    pub mute_voice_chat_while_dictating: bool,
+    /// Core Audio UID of the voice-chat input device to mute (#106). Looked
+    /// up first; `voice_chat_input_device_name` is the fallback.
+    pub voice_chat_input_device_uid: Option<String>,
+    /// Display name of the voice-chat input device, also used as lookup
+    /// fallback when the UID is missing or no longer present (#106).
+    pub voice_chat_input_device_name: String,
     pub transcription_language: String,
     pub insert_text_automatically: bool,
     pub insert_delay_ms: u32,
@@ -1547,6 +1558,9 @@ impl Default for AppSettings {
             hotkey: "Ctrl+Shift+Space".to_owned(),
             trigger_mode: TriggerMode::default(),
             recording_output_volume_percent: 100,
+            mute_voice_chat_while_dictating: false,
+            voice_chat_input_device_uid: None,
+            voice_chat_input_device_name: String::new(),
             transcription_language: "auto".to_owned(),
             insert_text_automatically: true,
             insert_delay_ms: 120,
@@ -1841,6 +1855,28 @@ pub struct RuntimeStatusDto {
     /// Input device of the most recent silent recording (#76).
     #[serde(default)]
     pub silent_recording_device: String,
+    /// Bumped whenever muting the voice-chat device was skipped (device not
+    /// found, or it is TorroWhisper's own recording device) and the user
+    /// should get a non-blocking hint (#106). At most once per app session
+    /// and problem, until the device is usable again.
+    #[serde(default)]
+    pub voice_chat_mute_notice_count: u64,
+    /// Localized message for the most recent voice-chat mute hint (#106).
+    #[serde(default)]
+    pub last_voice_chat_mute_notice: String,
+}
+
+/// An input device as offered in the voice-chat mute setup (#106).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct VoiceChatDeviceDto {
+    pub uid: String,
+    pub name: String,
+    /// True when the device has a settable input mute (main element or every
+    /// channel), i.e. TorroWhisper can mute it.
+    pub can_mute: bool,
+    /// True when this is the device TorroWhisper itself records from (also
+    /// when "System Default" resolves to it) — it must not be chosen.
+    pub is_recording_device: bool,
 }
 
 /// Per-stage latency breakdown of the most recent dictation, from recording
@@ -1957,6 +1993,35 @@ mod tests {
         let configured: AppSettings = serde_json::from_str(r#"{"trigger_mode":"toggle"}"#)
             .expect("configured settings parse");
         assert_eq!(configured.trigger_mode, TriggerMode::Toggle);
+    }
+
+    #[test]
+    fn voice_chat_mute_defaults_off_for_legacy_settings_and_round_trips() {
+        let defaults = AppSettings::default();
+        assert!(!defaults.mute_voice_chat_while_dictating);
+        assert_eq!(defaults.voice_chat_input_device_uid, None);
+        assert!(defaults.voice_chat_input_device_name.is_empty());
+
+        // Settings files written before #106 lack all three fields.
+        let legacy: AppSettings = serde_json::from_str("{}").expect("legacy settings parse");
+        assert!(!legacy.mute_voice_chat_while_dictating);
+        assert_eq!(legacy.voice_chat_input_device_uid, None);
+        assert!(legacy.voice_chat_input_device_name.is_empty());
+
+        let configured = AppSettings {
+            mute_voice_chat_while_dictating: true,
+            voice_chat_input_device_uid: Some("BlackHole2ch_UID".to_owned()),
+            voice_chat_input_device_name: "BlackHole 2ch".to_owned(),
+            ..AppSettings::default()
+        };
+        let json = serde_json::to_string(&configured).expect("serialize");
+        let parsed: AppSettings = serde_json::from_str(&json).expect("round trip");
+        assert!(parsed.mute_voice_chat_while_dictating);
+        assert_eq!(
+            parsed.voice_chat_input_device_uid.as_deref(),
+            Some("BlackHole2ch_UID")
+        );
+        assert_eq!(parsed.voice_chat_input_device_name, "BlackHole 2ch");
     }
 
     #[test]

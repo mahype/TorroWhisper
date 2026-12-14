@@ -1019,6 +1019,13 @@ struct AppSettings: Codable, Equatable {
     /// System output while recording, relative to its previous volume.
     /// 100 leaves it unchanged; 0 mutes it.
     var recordingOutputVolumePercent: UInt32
+    /// Mute another voice chat's input device while dictating (#106).
+    /// Mirrors Rust `mute_voice_chat_while_dictating`; off by default.
+    var muteVoiceChatWhileDictating: Bool
+    /// Core Audio UID of the voice-chat input device (#106).
+    var voiceChatInputDeviceUid: String?
+    /// Display name of the voice-chat input device; lookup fallback (#106).
+    var voiceChatInputDeviceName: String
     var transcriptionLanguage: String
     var insertTextAutomatically: Bool
     var insertDelayMs: UInt32
@@ -1089,6 +1096,9 @@ struct AppSettings: Codable, Equatable {
         hotkey: "Ctrl+Shift+Space",
         triggerMode: .pushToTalk,
         recordingOutputVolumePercent: 100,
+        muteVoiceChatWhileDictating: false,
+        voiceChatInputDeviceUid: nil,
+        voiceChatInputDeviceName: "",
         transcriptionLanguage: "auto",
         insertTextAutomatically: true,
         insertDelayMs: 120,
@@ -1166,6 +1176,19 @@ enum UiLanguage: String, Codable, CaseIterable, Identifiable {
     case de
 
     var id: String { rawValue }
+}
+
+/// An input device offered by the voice-chat mute setup (#106). Mirrors the
+/// Rust `VoiceChatDeviceDto`.
+struct VoiceChatDeviceDTO: Codable, Identifiable, Equatable {
+    var uid: String
+    var name: String
+    /// The device has a settable input mute.
+    var canMute: Bool
+    /// TorroWhisper records from this device (also via "System Default").
+    var isRecordingDevice: Bool
+
+    var id: String { uid }
 }
 
 struct DeviceDTO: Codable, Identifiable {
@@ -1398,6 +1421,10 @@ struct RuntimeStatusDTO: Codable, Equatable {
     var dictationModelWarming: Bool
     var silentRecordingCount: UInt64
     var silentRecordingDevice: String
+    /// Bumped when muting the voice chat was skipped and the user should get
+    /// a non-blocking hint (#106).
+    var voiceChatMuteNoticeCount: UInt64
+    var lastVoiceChatMuteNotice: String
 
     static let empty = RuntimeStatusDTO(
         isRecording: false,
@@ -1428,7 +1455,9 @@ struct RuntimeStatusDTO: Codable, Equatable {
         historyRevision: 0,
         dictationModelWarming: false,
         silentRecordingCount: 0,
-        silentRecordingDevice: ""
+        silentRecordingDevice: "",
+        voiceChatMuteNoticeCount: 0,
+        lastVoiceChatMuteNotice: ""
     )
 }
 

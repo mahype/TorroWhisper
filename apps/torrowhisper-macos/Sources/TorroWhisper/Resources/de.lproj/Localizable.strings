@@ -557,3 +557,22 @@
 "Parakeet Ultra replaces it. The old model still takes up about %@ on your Mac." = "Parakeet Ultra ersetzt es. Das alte Modell belegt noch etwa %@ auf deinem Mac.";
 "Keep for now" = "Vorerst behalten";
 "Delete old model" = "Altes Modell löschen";
+
+/* Voice chat mute (#106) */
+"Voice chats" = "Sprachchats";
+"Mute other voice chats while dictating" = "Andere Sprachchats beim Diktieren stummschalten";
+"While you dictate, your microphone is muted in the selected voice chat. Afterwards you can keep talking there right away." = "Während du diktierst, ist dein Mikrofon im ausgewählten Sprachchat stumm. Danach kannst du dort direkt weiterreden.";
+"Voice chat microphone" = "Mikrofon des Sprachchats";
+"Set up…" = "Einrichten…";
+"Change…" = "Ändern…";
+"Not set up" = "Nicht eingerichtet";
+"Mute other voice chats" = "Andere Sprachchats stummschalten";
+"One-time setup" = "Einmalige Einrichtung";
+"Your voice chat (for example ChatGPT) has to use a virtual device as its microphone — for example Rogue Amoeba Loopback or BlackHole — that passes your real microphone through. TorroWhisper keeps recording from your real microphone." = "Dein Sprachchat (z. B. ChatGPT) muss als Mikrofon ein virtuelles Gerät benutzen – etwa Rogue Amoeba Loopback oder BlackHole –, das dein echtes Mikrofon durchreicht. TorroWhisper selbst nimmt weiter von deinem echten Mikrofon auf.";
+"Use device" = "Gerät verwenden";
+"No input devices found." = "Keine Eingangsgeräte gefunden.";
+"This is your dictation microphone — TorroWhisper would mute itself." = "Das ist dein Diktier-Mikrofon – dann würde TorroWhisper sich selbst stummschalten.";
+"Does not support muting" = "Unterstützt kein Stummschalten";
+"Test" = "Testen";
+"Mutes the device for about 3 seconds." = "Schaltet das Gerät für etwa 3 Sekunden stumm.";
+"Test finished — the device is unmuted again." = "Test beendet – das Gerät ist wieder offen.";

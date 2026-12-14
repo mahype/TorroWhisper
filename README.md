@@ -98,6 +98,7 @@ Models are grouped into tiers — **Recommended**, **Stable**, **Experimental**,
 - **Auto-updates** via [Sparkle](https://sparkle-project.org). The Updates tab lets users run a manual *Check Now* or disable background checks. Updates are cryptographically signed with an Ed25519 key.
 - **Diagnostics** tab for microphone, accessibility, and input-monitoring permissions, with one-click access to System Settings.
 - **Help** tab shows the running app version and bundle identifier and lets users re-run onboarding.
+- **Mute other voice chats while dictating** (Settings → *Recording*, off by default): while you dictate, your microphone is muted in the selected voice chat, for example the ChatGPT desktop app's voice mode. The voice chat has to use a virtual input device such as [BlackHole](https://github.com/ExistentialAudio/BlackHole) or Rogue Amoeba Loopback that passes your real microphone through; TorroWhisper keeps recording from the real microphone, mutes the virtual device before each recording starts and restores it right afterwards. No commands are executed.
 - **English and German UI**, picked automatically from your macOS system language; overridable in Settings → *Start & behavior*.
 
 ### Privacy
