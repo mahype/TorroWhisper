@@ -155,6 +155,27 @@ struct LanguageModelsManagerSheet: View {
             }
         }
 
+        if let size = model.legacyParakeetV3SizeText {
+            Section {
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Parakeet TDT v3 was removed", bundle: .module)
+                            .font(.body.weight(.medium))
+                        Text(String(format: L("Parakeet Ultra replaces it. The old model still takes up about %@ on your Mac.", locale: locale), size))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 8)
+                    Button {
+                        model.deleteLegacyParakeetV3()
+                    } label: {
+                        Text("Delete", bundle: .module)
+                    }
+                }
+            }
+        }
+
         ForEach(transcriptionGroups, id: \.tier) { group in
             Section {
                 ForEach(group.entries) { entry in
@@ -384,9 +405,6 @@ struct LanguageModelsManagerSheet: View {
             return L("Compact 2-bit Parakeet. Slightly less accurate in English.", locale: locale)
         case .v2:
             return L("English-only predecessor of Parakeet v3.", locale: locale)
-        case .v3:
-            let successor = info.successor.flatMap { model.parakeetInfo($0)?.displayLabel } ?? ""
-            return String(format: L("Replaced by %@. Keeps working until you switch.", locale: locale), successor)
         }
     }
 

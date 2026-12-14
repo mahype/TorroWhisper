@@ -9,6 +9,12 @@ All notable changes to TorroWhisper are documented here. The format is based on 
 ### Added
 - **Cloud transcription with GPT Transcribe and Mistral Voxtral** — two more cloud models for dictation, both aimed at better German results: OpenAI's *GPT Transcribe* (`gpt-transcribe`, the model OpenAI now recommends; the GPT-4o models and *Whisper (OpenAI API)* are deprecated by OpenAI and shut down on February 26, 2027) and *Voxtral Small Transcribe 3* from the EU provider Mistral (`voxtral-small-transcribe-3`, about $0.004 per minute). Voxtral uses the Mistral key that is already entered for cloud post-processing under *Cloud models & API keys*; the model tiles now name the provider whose key they need. Cloud transcription stays opt-in: audio leaves the Mac only while a cloud model is selected. The chosen language (or automatic detection) is passed to both. Dictionary terms are sent to *GPT Transcribe* as `keywords` (not as `prompt`, which made the GPT-4o models drop the end of a take) and to Voxtral as `context_bias` entries; long snippets are left out and the list is capped at 100 terms. Error messages name the provider (for example "The Mistral API key is invalid or missing.").
 
+### Removed
+- **Parakeet TDT v3** — deprecated since 0.11 with Parakeet Ultra as its successor, it is no longer offered or loaded. Ultra is based on v3 and has the same 25 languages and speed with fewer recognition errors. Installations that still dictated with v3 (chosen explicitly, or from before the model choice existed) now use Ultra: it downloads like on any model switch (~630 MB), and dictation works again once it is ready; v3 is not used as a fallback in the meantime. Saved settings that name v3 keep loading and switch to Ultra. The old files (~460 MB in `~/Library/Application Support/FluidAudio/Models/parakeet-tdt-0.6b-v3`) are not deleted automatically: a one-time notice after the update, Settings and the model manager offer to delete them. The upgrade offer for v3 is gone with it.
+
+### Fixed
+- **Whisper short names match the model** — the short names of the Whisper presets named the wrong model: Whisper Base was called "Small", Whisper Small "Medium" and Whisper Medium "Large". They now match the full names: Tiny, Base, Small, Medium, Large v3 Turbo Q5_0, Large v3 Turbo and Large v3 (for example in the model status and the benchmark).
+
 ## [0.12.2] — 2026-11-09
 
 ### Added
