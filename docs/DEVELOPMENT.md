@@ -61,7 +61,7 @@ crates/
 │       ├── lib.rs                      # FFI entry points, runtime wiring
 │       ├── dictation.rs                # Audio capture + transcription routing
 │       ├── parakeet.rs                 # Parakeet via FluidAudio / Core ML
-│       ├── cloud_transcription.rs      # Opt-in OpenAI speech-to-text
+│       ├── cloud_transcription.rs      # Opt-in OpenAI/Mistral speech-to-text
 │       ├── model_manager.rs            # Whisper model download & bookkeeping
 │       ├── llm/                        # Post-processing providers, registry, Keychain
 │       ├── pipeline/                   # Dictionary → auto-correct → LLM stages

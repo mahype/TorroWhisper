@@ -5,7 +5,7 @@ Diese Datei ordnet die geplanten und laufenden Arbeiten an TorroWhisper ein.
 sie nur nach Priorität und gibt Kontext. Was bereits ausgeliefert ist, steht
 ausführlich im [CHANGELOG](CHANGELOG.md).
 
-Stand: v0.12.2 (09.11.2026) und `main`.
+Stand: v0.12.2 (09.11.2026) und `main` vom 14.12.2026.
 
 ---
 
@@ -50,6 +50,14 @@ erste Release, das die Änderung enthält.
   Transcribe, Whisper über die OpenAI-API; v0.12.0) —
   [#80](https://github.com/mahype/TorroWhisper/issues/80)
 
+### Seit v0.12.2 auf `main` (noch nicht released)
+
+- **Weitere Cloud-Transkriptionsmodelle** — OpenAI *GPT Transcribe* und Mistral
+  *Voxtral Small Transcribe 3*; die GPT-4o-Modelle und *Whisper (OpenAI API)*
+  werden von OpenAI am 26.02.2027 abgeschaltet. Enthält zusätzlich einen CI-Fix
+  (RustSec-Lockfile, FluidAudio-Schritt) —
+  [PR #103](https://github.com/mahype/TorroWhisper/pull/103)
+
 ---
 
 ## In Arbeit
@@ -57,10 +65,6 @@ erste Release, das die Änderung enthält.
 Offene Pull Requests bzw. Issues, an denen gerade gearbeitet wird. **Nicht
 erledigt**, bis sie gemergt und released sind.
 
-- **Weitere Cloud-Transkriptionsmodelle** — OpenAI GPT Transcribe und Mistral
-  Voxtral Small Transcribe 3; enthält zusätzlich einen CI-Fix (RustSec-Lockfile,
-  FluidAudio-Schritt) —
-  [PR #103](https://github.com/mahype/TorroWhisper/pull/103)
 - **Parakeet TDT v3 entfernen, Whisper-Kurznamen korrigieren** —
   [PR #104](https://github.com/mahype/TorroWhisper/pull/104)
 - **Andere Sprachchats beim Diktieren stummschalten** — neue Einstellung; ersetzt

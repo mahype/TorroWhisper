@@ -24,9 +24,9 @@ not need a separate TorroWhisper download.
 want, you can store an API key under **Settings → Language models → Cloud
 models & API keys** and pick a cloud model:
 
-- **Cloud transcription** (OpenAI: *GPT-4o Transcribe*, *GPT-4o mini
-  Transcribe*, *Whisper (OpenAI API)*) — your audio leaves the Mac **only while
-  such a model is selected** as the transcription model.
+- **Cloud transcription** (OpenAI *GPT Transcribe*, Mistral *Voxtral Small
+  Transcribe 3*, and the older OpenAI models) — your audio leaves the Mac
+  **only while such a model is selected** as the transcription model.
 - **Cloud language models** for post-processing (Anthropic, OpenAI, Mistral,
   DeepSeek, Grok, Gemini) — the transcript text is sent only when a Mode uses
   such a model.

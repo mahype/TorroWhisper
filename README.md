@@ -16,7 +16,7 @@
   <img src="docs/screenshots/overview.png" alt="TorroWhisper settings overview: the red Torro header, the dictation status with a Start dictation button, and at-a-glance cards for microphone, accessibility, the Parakeet transcription model, and the global hotkey" width="820">
 </p>
 
-Press a hotkey, speak, and your words land in whatever app has focus: mail, chat, your editor, the browser. On Apple Silicon, transcription uses Parakeet Ultra (a post-trained NVIDIA Parakeet TDT v3) through Core ML and the Apple Neural Engine; Intel Macs use [whisper.cpp](https://github.com/ggerganov/whisper.cpp). Nothing leaves your Mac unless you deliberately opt into a cloud service: cloud transcription (OpenAI) or a cloud language model for post-processing.
+Press a hotkey, speak, and your words land in whatever app has focus: mail, chat, your editor, the browser. On Apple Silicon, transcription uses Parakeet Ultra (a post-trained NVIDIA Parakeet TDT v3) through Core ML and the Apple Neural Engine; Intel Macs use [whisper.cpp](https://github.com/ggerganov/whisper.cpp). Nothing leaves your Mac unless you deliberately opt into a cloud service: cloud transcription (OpenAI or Mistral) or a cloud language model for post-processing.
 
 > **Status:** macOS 14+ is stable. A desktop UI for Windows and Linux is in planning ([#99](https://github.com/mahype/TorroWhisper/issues/99)) — the Rust core and bridge already contain the platform-specific code paths.
 
@@ -70,7 +70,7 @@ Models are grouped into tiers — **Recommended**, **Stable**, **Experimental**,
   - **Parakeet Redux (~220 MB, macOS 15+)** and **Parakeet TDT v2** (English only) — experimental.
   - **Parakeet TDT v3** — deprecated; kept for installations that used it before Ultra.
 - **Whisper** ([whisper.cpp](https://github.com/ggerganov/whisper.cpp), the default on Intel) — seven optional presets: **Whisper Tiny (78 MB)**, **Base (148 MB)**, **Small (488 MB)**, **Medium (1.5 GB)**, **Large v3 Turbo Q5_0 (574 MB)**, **Large v3 Turbo (1.6 GB)**, and **Large v3 (3.1 GB)**. Live transcription while recording is available with Whisper.
-- **Cloud transcription (opt-in)** — *GPT-4o Transcribe*, *GPT-4o mini Transcribe*, and *Whisper (OpenAI API)*. Audio is sent to OpenAI only while one of these models is selected; the API key is stored in the macOS Keychain.
+- **Cloud transcription (opt-in)** — OpenAI *GPT Transcribe* and Mistral *Voxtral Small Transcribe 3*, plus the older OpenAI models *GPT-4o Transcribe*, *GPT-4o mini Transcribe*, and *Whisper (OpenAI API)*, which OpenAI shuts down on February 26, 2027. Audio is sent to the provider only while one of these models is selected; the API key is stored in the macOS Keychain.
 - Built-in **Language Models** sheet to download, list, and delete models on demand.
 - Per-session language override or fully automatic language detection.
 
@@ -197,7 +197,6 @@ How the Rust core, FFI bridge, and Swift UI fit together: → [docs/ARCHITECTURE
 ## Roadmap
 
 - [ ] Desktop UI for Windows and Linux on top of the existing Rust bridge — in planning ([#99](https://github.com/mahype/TorroWhisper/issues/99))
-- [ ] More cloud transcription providers (GPT Transcribe, Mistral Voxtral) — in progress ([PR #103](https://github.com/mahype/TorroWhisper/pull/103))
 
 Everything else — what is done, in progress, next, and experimental — is tracked in [ROADMAP.md](ROADMAP.md) (German).
 

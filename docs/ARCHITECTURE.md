@@ -22,7 +22,7 @@ TorroWhisper is split into a **shared Rust core**, an **FFI bridge** that expose
 │  lib.rs          FFI entry points, BridgeRuntime        │
 │  dictation.rs    cpal capture + backend routing         │
 │  parakeet.rs     FluidAudio/Core ML transcription       │
-│  cloud_trans…    OpenAI speech-to-text (opt-in)         │
+│  cloud_trans…    OpenAI/Mistral speech-to-text (opt-in) │
 │  streaming_…     live transcription while recording     │
 │  model_manager   Whisper model download & cleanup       │
 │  llm_model_…     Local LLM GGUF download & cleanup      │
@@ -71,7 +71,7 @@ Key types:
 - `StartupBehavior` — `AskOnFirstLaunch`, `LaunchAtLogin`, `ManualLaunch`.
 - `TriggerMode` — `PushToTalk`, `Toggle`.
 - `TranscriptionBackend` — `Parakeet` (Apple-Silicon default), `Whisper` (Intel default and optional alternative), or `Cloud` (opt-in; the model is chosen in `AppSettings::cloud_transcription`).
-- `CloudTranscriptionProvider` — currently only `OpenAi`; the curated models (*GPT-4o Transcribe*, *GPT-4o mini Transcribe*, *Whisper (OpenAI API)*) live in `CLOUD_TRANSCRIPTION_CATALOG`.
+- `CloudTranscriptionProvider` — `OpenAi` and `Mistral` (the latter shares the Keychain key with Mistral post-processing). The curated models live in `CLOUD_TRANSCRIPTION_CATALOG`: *GPT Transcribe*, *Voxtral Small Transcribe 3*, *GPT-4o Transcribe*, *GPT-4o mini Transcribe*, and *Whisper (OpenAI API)*.
 - `ParakeetModel` — `Ultra` (default, recommended), `Redux` (experimental, macOS 15+), `V2` (English only, experimental), `V3` (deprecated, successor `Ultra`).
 - `ModelTier` — `Recommended`, `Stable`, `Experimental`, `Deprecated` (#67). Every model enum classifies itself through a `tier()` function, so all lists in the UI group models the same way.
 - `ModelPreset` — the seven optional Whisper presets. The enum variants (`Tiny`, `Light`, `Standard`, `Quality`, `LargeV3TurboQ5_0`, `LargeV3Turbo`, `LargeV3`) map to the display names *Whisper Tiny*, *Base*, *Small*, *Medium*, *Large v3 Turbo Q5_0*, *Large v3 Turbo*, and *Large v3*.
@@ -95,7 +95,7 @@ Module responsibilities:
 | [lib.rs](../crates/torrowhisper-bridge/src/lib.rs) | FFI entry points, the `BridgeRuntime` aggregate that owns all subsystems |
 | [dictation.rs](../crates/torrowhisper-bridge/src/dictation.rs) | Mic capture via `cpal`, VAD-based silence detection, and routing to Parakeet, Whisper, or cloud transcription |
 | [parakeet.rs](../crates/torrowhisper-bridge/src/parakeet.rs) | Parakeet models (Ultra, Redux, TDT v2, TDT v3) through FluidAudio, Core ML, and the Apple Neural Engine; first-run preparation and process-lifetime state |
-| [cloud_transcription.rs](../crates/torrowhisper-bridge/src/cloud_transcription.rs) | Opt-in cloud speech-to-text over the OpenAI `/audio/transcriptions` endpoint; a failed request is reported, never retried locally |
+| [cloud_transcription.rs](../crates/torrowhisper-bridge/src/cloud_transcription.rs) | Opt-in cloud speech-to-text over the `/audio/transcriptions` endpoint of OpenAI or Mistral; a failed request is reported, never retried locally |
 | [streaming_transcription.rs](../crates/torrowhisper-bridge/src/streaming_transcription.rs) | Live transcription while recording (#41, Whisper only) |
 | [transcript_stabilizer.rs](../crates/torrowhisper-bridge/src/transcript_stabilizer.rs) | Splits live hypotheses into committed and still-revising text for the recording bubble |
 | [resampler.rs](../crates/torrowhisper-bridge/src/resampler.rs) | Incremental resampling of microphone audio to 16 kHz |
