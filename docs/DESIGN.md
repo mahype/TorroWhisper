@@ -28,10 +28,13 @@ Ordnung“ (bisher auch für die Aufnahme) und Rot für „kaputt, abgelehnt“.
 - Außerhalb der Aufnahmeanzeige gelten die Statusfarben der Familie
   unverändert.
 
-## 2. Kleine Texte: `Color.primary.opacity(0.6)` statt `.secondary`
+## 2. Kleine Texte: `Color.primary` mit 0,6 (hell) bzw. 0,7 (dunkel) statt `.secondary`
 
-- Hilfs-, Hinweis- und Statustexte unter 18 pt nutzen
-  `Color.primary.opacity(0.6)` statt `.secondary`. Beispiele sind die
+- Hilfs-, Hinweis- und Statustexte unter 18 pt nutzen im hellen
+  Erscheinungsbild `Color.primary.opacity(0.6)` und im dunklen
+  `Color.primary.opacity(0.7)` statt `.secondary`. In SwiftUI etwa mit
+  `@Environment(\.colorScheme)` und
+  `Color.primary.opacity(colorScheme == .dark ? 0.7 : 0.6)`. Beispiele sind die
   Hinweiszeile der Aufnahmeanzeige, Unterzeilen in den Einstellungen und
   „Schlüssel gespeichert“.
   Grund: `.secondary` erreicht auf hellem Grund nur etwa 3,6–3,9 : 1 und
@@ -40,7 +43,8 @@ Ordnung“ (bisher auch für die Aufnahme) und Rot für „kaputt, abgelehnt“.
 - Kleinster Text ist 11 pt (bei Größenstufe Normal).
 - Bedeutung nie allein über Farbe: Bei farbigen Zuständen (Status-Chips,
   Ausnahme-Chips, „Schlüssel gespeichert“) trägt nur der Punkt oder das Symbol
-  die Farbe. Der Text bleibt `.primary` bzw. `Color.primary.opacity(0.6)`.
+  die Farbe. Der Text bleibt `.primary` bzw. `Color.primary` mit 0,6 (hell) / 0,7
+  (dunkel).
   Das ersetzt für TorroWhisper die Textfarben in `app-design.md` §Chips &
   Kapseln (Ausnahme „Text orange“, Neutral „Text sekundär“).
 - Liegt ein Text auf durchscheinendem Material und erreicht er dort keine
