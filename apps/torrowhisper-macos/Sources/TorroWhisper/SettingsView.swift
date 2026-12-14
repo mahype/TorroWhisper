@@ -11,6 +11,7 @@ struct SettingsView: View {
     @State private var isManagingLanguageModels: Bool = false
     @State private var managerTab: LanguageModelsManagerTab = .transcription
     @State private var isManagingCloudModels: Bool = false
+    @State private var isSettingUpVoiceChatMute: Bool = false
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
     @State private var isConfirmingHistoryClear: Bool = false
     @State private var isConfirmingAccessibilityReset: Bool = false
@@ -113,6 +114,16 @@ struct SettingsView: View {
                 CloudModelsSheet(model: model) {
                     isManagingCloudModels = false
                 }
+            }
+            .sheet(isPresented: $isSettingUpVoiceChatMute) {
+                VoiceChatMuteSetupSheet(
+                    model: model,
+                    onCancel: { isSettingUpVoiceChatMute = false },
+                    onConfirm: { device in
+                        model.useVoiceChatDevice(device)
+                        isSettingUpVoiceChatMute = false
+                    }
+                )
             }
             .alert(
                 Text("Clear history?", bundle: .module),
@@ -306,6 +317,8 @@ struct SettingsView: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
+
+        VoiceChatMuteSettingsSection(model: model, isSettingUp: $isSettingUpVoiceChatMute)
 
         Section {
             HotkeyRecorderField(

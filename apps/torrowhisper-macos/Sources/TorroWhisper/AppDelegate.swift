@@ -129,6 +129,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         model.onMicSwitched = { [weak self] notification in
             self?.showMicSwitchToast(notification)
         }
+        model.onVoiceChatMuteNotice = { [weak self] message in
+            self?.showMicSwitchToast(MicSwitchNotification(message: message, activeDevice: ""))
+        }
         model.onMicProblem = { [weak self] notification in
             self?.showMicProblemToast(device: notification.device, state: .problem(notification.cause))
         }
@@ -195,6 +198,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         parakeetV3NoticeCancellable?.cancel()
         recordingOutputVolumeController.stopMonitoring()
         recordingOutputVolumeController.restore()
+        // Unmute the voice chat before the process goes away (#106). The
+        // bridge restores on every recording end; this covers quitting
+        // mid-dictation.
+        BridgeClient().releaseVoiceChatMute()
         BridgeClient().sessionEndedCleanly()
     }
 
@@ -221,6 +228,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 queue: .main
             ) { _ in
                 BridgeClient().logMessage(level: "info", message: message)
+                // Never leave the voice chat muted across sleep or logout (#106).
+                if name == NSWorkspace.willSleepNotification
+                    || name == NSWorkspace.willPowerOffNotification {
+                    BridgeClient().releaseVoiceChatMute()
+                }
             }
             powerEventObservers.append(token)
         }

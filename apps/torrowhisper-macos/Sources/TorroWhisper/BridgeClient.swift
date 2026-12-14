@@ -214,6 +214,27 @@ final class BridgeClient {
         let _: String? = try? decodeResponse(from: ow_session_ended_cleanly())
     }
 
+    /// Input devices for the voice-chat mute setup (#106).
+    func listVoiceChatDevices() throws -> [VoiceChatDeviceDTO] {
+        try decodeResponse(from: ow_list_voice_chat_devices())
+    }
+
+    /// Starts (`muted: true`) or ends the setup sheet's test mute (#106).
+    /// Returns a localized confirmation; throws a localized reason.
+    func setVoiceChatTestMute(uid: String, muted: Bool) throws -> String {
+        struct Request: Encodable {
+            var uid: String
+            var muted: Bool
+        }
+        return try encodeAndCall(Request(uid: uid, muted: muted), function: ow_set_voice_chat_test_mute)
+    }
+
+    /// Restores a voice chat TorroWhisper muted, right away — on quit and
+    /// before system sleep (#106).
+    func releaseVoiceChatMute() {
+        let _: Bool? = try? decodeResponse(from: ow_release_voice_chat_mute())
+    }
+
     /// Writes a line into the shared bridge log file. Levels: "error",
     /// "warn", "debug"; anything else logs at info.
     func logMessage(level: String, message: String) {

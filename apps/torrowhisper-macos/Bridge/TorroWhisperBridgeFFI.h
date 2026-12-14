@@ -47,6 +47,9 @@ char *ow_log_message(const char *request_json);
 char *ow_plugin_log(const char *request_json);
 char *ow_session_started(void);
 char *ow_session_ended_cleanly(void);
+char *ow_list_voice_chat_devices(void);
+char *ow_set_voice_chat_test_mute(const char *request_json);
+char *ow_release_voice_chat_mute(void);
 char *ow_write_diagnostics_log(void);
 void ow_string_free(char *raw);
 
