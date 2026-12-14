@@ -53,6 +53,10 @@ final class BridgeClient {
         try decodeResponse(from: ow_prepare_parakeet())
     }
 
+    func deleteLegacyParakeetV3() throws -> String {
+        try decodeResponse(from: ow_delete_legacy_parakeet_v3())
+    }
+
     func startModelDownload(preset: ModelPreset?) throws -> String {
         try encodeAndCall(["preset": preset?.rawValue], function: ow_start_model_download)
     }

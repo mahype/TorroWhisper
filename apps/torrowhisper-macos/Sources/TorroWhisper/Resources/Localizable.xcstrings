@@ -1,17 +1,19 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Parakeet TDT v3 was removed" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Parakeet TDT v3 was removed"}}, "de": {"stringUnit": {"state": "translated", "value": "Parakeet TDT v3 wurde entfernt"}}}},
+    "Parakeet Ultra replaces it: same 25 languages and speed, fewer recognition errors." : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Parakeet Ultra replaces it: same 25 languages and speed, fewer recognition errors."}}, "de": {"stringUnit": {"state": "translated", "value": "Parakeet Ultra ersetzt es: gleiche 25 Sprachen und Geschwindigkeit, weniger Erkennungsfehler."}}}},
+    "TorroWhisper now uses Parakeet Ultra and downloads it if needed (about %@). Dictation works again once it is ready." : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "TorroWhisper now uses Parakeet Ultra and downloads it if needed (about %@). Dictation works again once it is ready."}}, "de": {"stringUnit": {"state": "translated", "value": "TorroWhisper verwendet jetzt Parakeet Ultra und lädt es bei Bedarf (etwa %@). Sobald es bereit ist, funktioniert das Diktieren wieder."}}}},
+    "The old model still takes up about %@ on your Mac. You can delete it now or later in Settings." : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "The old model still takes up about %@ on your Mac. You can delete it now or later in Settings."}}, "de": {"stringUnit": {"state": "translated", "value": "Das alte Modell belegt noch etwa %@ auf deinem Mac. Du kannst es jetzt oder später in den Einstellungen löschen."}}}},
+    "Parakeet Ultra replaces it. The old model still takes up about %@ on your Mac." : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Parakeet Ultra replaces it. The old model still takes up about %@ on your Mac."}}, "de": {"stringUnit": {"state": "translated", "value": "Parakeet Ultra ersetzt es. Das alte Modell belegt noch etwa %@ auf deinem Mac."}}}},
+    "Keep for now" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Keep for now"}}, "de": {"stringUnit": {"state": "translated", "value": "Vorerst behalten"}}}},
+    "Delete old model" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Delete old model"}}, "de": {"stringUnit": {"state": "translated", "value": "Altes Modell löschen"}}}},
     "Small language model (Gemma 4 E2B, Google QAT). Fast and lean, runs on 8 GB of RAM." : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Small language model (Gemma 4 E2B, Google QAT). Fast and lean, runs on 8 GB of RAM."}}, "de": {"stringUnit": {"state": "translated", "value": "Kleines Sprachmodell (Gemma 4 E2B, Google QAT). Schnell und schlank, läuft mit 8 GB RAM."}}}},
     "Mid-size language model (Gemma 4 E4B, Google QAT) — solid default for 16 GB of RAM or more." : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Mid-size language model (Gemma 4 E4B, Google QAT) — solid default for 16 GB of RAM or more."}}, "de": {"stringUnit": {"state": "translated", "value": "Mittelgroßes Sprachmodell (Gemma 4 E4B, Google QAT) – solider Standard ab 16 GB RAM."}}}},
     "Large language model (Gemma 4 12B, Google QAT) with the best quality among the downloads — 16 GB of RAM or more." : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Large language model (Gemma 4 12B, Google QAT) with the best quality among the downloads — 16 GB of RAM or more."}}, "de": {"stringUnit": {"state": "translated", "value": "Großes Sprachmodell (Gemma 4 12B, Google QAT) mit der besten Qualität unter den Downloads – ab 16 GB RAM."}}}},
     "Previous Gemma 4 file. Keeps working; the Google QAT version is smaller and faster." : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Previous Gemma 4 file. Keeps working; the Google QAT version is smaller and faster."}}, "de": {"stringUnit": {"state": "translated", "value": "Bisherige Gemma-4-Datei. Funktioniert weiter; die Google-QAT-Version ist kleiner und schneller."}}}},
     "Gemma 4 26B A4B (Mixture-of-Experts), needs 32 GB of RAM. Gemma 4 12B comes close at 40 % of the size." : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Gemma 4 26B A4B (Mixture-of-Experts), needs 32 GB of RAM. Gemma 4 12B comes close at 40 % of the size."}}, "de": {"stringUnit": {"state": "translated", "value": "Gemma 4 26B A4B (Mixture-of-Experts), braucht 32 GB RAM. Gemma 4 12B kommt nah heran, bei 40 % der Größe."}}}},
     "Successor: %@" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Successor: %@"}}, "de": {"stringUnit": {"state": "translated", "value": "Nachfolger: %@"}}}},
-    "Your current transcription model %@ is deprecated." : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Your current transcription model %@ is deprecated."}}, "de": {"stringUnit": {"state": "translated", "value": "Dein aktuelles Transkriptionsmodell %@ ist veraltet."}}}},
-    "Fewer recognition errors in German and English" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Fewer recognition errors in German and English"}}, "de": {"stringUnit": {"state": "translated", "value": "Weniger Erkennungsfehler auf Deutsch und Englisch"}}}},
-    "Same speed, same 25 languages" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Same speed, same 25 languages"}}, "de": {"stringUnit": {"state": "translated", "value": "Gleiche Geschwindigkeit, dieselben 25 Sprachen"}}}},
-    "Keep dictating while it downloads" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Keep dictating while it downloads"}}, "de": {"stringUnit": {"state": "translated", "value": "Weiter diktieren, während es lädt"}}}},
-    "Download about %@ · the old model is removed afterwards" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Download about %@ · the old model is removed afterwards"}}, "de": {"stringUnit": {"state": "translated", "value": "Download etwa %@ · das alte Modell wird danach entfernt"}}}},
     "Recommended" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Recommended"}}, "de": {"stringUnit": {"state": "translated", "value": "Empfohlen"}}}},
     "Stable" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Stable"}}, "de": {"stringUnit": {"state": "translated", "value": "Stabil"}}}},
     "Experimental" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Experimental"}}, "de": {"stringUnit": {"state": "translated", "value": "Experimentell"}}}},
@@ -19,17 +21,10 @@
     "deprecated" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "deprecated"}}, "de": {"stringUnit": {"state": "translated", "value": "veraltet"}}}},
     "English only" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "English only"}}, "de": {"stringUnit": {"state": "translated", "value": "nur Englisch"}}}},
     "requires macOS %d" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "requires macOS %d"}}, "de": {"stringUnit": {"state": "translated", "value": "erfordert macOS %d"}}}},
-    "%@ is available" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "%@ is available"}}, "de": {"stringUnit": {"state": "translated", "value": "%@ ist verfügbar"}}}},
-    "A better transcription model is ready to download." : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "A better transcription model is ready to download."}}, "de": {"stringUnit": {"state": "translated", "value": "Ein besseres Transkriptionsmodell steht zum Download bereit."}}}},
-    "Later" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Later"}}, "de": {"stringUnit": {"state": "translated", "value": "Später"}}}},
-    "Switch now" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Switch now"}}, "de": {"stringUnit": {"state": "translated", "value": "Jetzt umsteigen"}}}},
     "Preparing %@ … you can keep dictating in the meantime." : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Preparing %@ … you can keep dictating in the meantime."}}, "de": {"stringUnit": {"state": "translated", "value": "%@ wird vorbereitet … du kannst währenddessen weiter diktieren."}}}},
-    "Switch to %@" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Switch to %@"}}, "de": {"stringUnit": {"state": "translated", "value": "Auf %@ umsteigen"}}}},
-    "Fewer recognition errors at the same speed. The deprecated model is removed afterwards." : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Fewer recognition errors at the same speed. The deprecated model is removed afterwards."}}, "de": {"stringUnit": {"state": "translated", "value": "Weniger Erkennungsfehler bei gleicher Geschwindigkeit. Das veraltete Modell wird danach entfernt."}}}},
     "Most accurate Parakeet: 25 languages through Core ML and Apple Neural Engine." : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Most accurate Parakeet: 25 languages through Core ML and Apple Neural Engine."}}, "de": {"stringUnit": {"state": "translated", "value": "Das genaueste Parakeet: 25 Sprachen über Core ML und die Apple Neural Engine."}}}},
     "Compact 2-bit Parakeet. Slightly less accurate in English." : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Compact 2-bit Parakeet. Slightly less accurate in English."}}, "de": {"stringUnit": {"state": "translated", "value": "Kompaktes 2-Bit-Parakeet. Im Englischen etwas ungenauer."}}}},
     "English-only predecessor of Parakeet v3." : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "English-only predecessor of Parakeet v3."}}, "de": {"stringUnit": {"state": "translated", "value": "Englischsprachiger Vorgänger von Parakeet v3."}}}},
-    "Replaced by %@. Keeps working until you switch." : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Replaced by %@. Keeps working until you switch."}}, "de": {"stringUnit": {"state": "translated", "value": "Abgelöst durch %@. Funktioniert weiter, bis du umsteigst."}}}},
     "Installed" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Installed"}}, "de": {"stringUnit": {"state": "translated", "value": "Installiert"}}}},
     "Download and use" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Download and use"}}, "de": {"stringUnit": {"state": "translated", "value": "Laden und verwenden"}}}},
     "Preparing %@ …" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Preparing %@ …"}}, "de": {"stringUnit": {"state": "translated", "value": "%@ wird vorbereitet …"}}}},
@@ -882,11 +877,6 @@
         "de" : { "stringUnit" : { "state" : "translated", "value" : "Groß-/Kleinschreibung beachten" } }
       }
     },
-    "Maximum" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Maximal" } }
-      }
-    },
     "Maximum history entries" : {
       "localizations" : {
         "de" : { "stringUnit" : { "state" : "translated", "value" : "Maximale Anzahl Einträge" } }
@@ -1385,11 +1375,6 @@
         "de" : { "stringUnit" : { "state" : "translated", "value" : "Die Tastenkombination wird in TorroWhisper bereits verwendet. Falls sie gerade aktiv ist, lasse sie unverändert oder wähle eine neue Kombination." } }
       }
     },
-    "Tiny" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Mini" } }
-      }
-    },
     "Tiny model for very weak machines with minimal latency." : {
       "localizations" : {
         "de" : { "stringUnit" : { "state" : "translated", "value" : "Winziges Modell für extrem schwache Rechner und sehr kurze Reaktionszeit." } }
@@ -1428,16 +1413,6 @@
     "Trigger" : {
       "localizations" : {
         "de" : { "stringUnit" : { "state" : "translated", "value" : "Trigger" } }
-      }
-    },
-    "Turbo" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Turbo" } }
-      }
-    },
-    "Turbo+" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Turbo+" } }
       }
     },
     "unknown" : {

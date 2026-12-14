@@ -643,17 +643,19 @@ struct SettingsView: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
                 }
-            } else if let target = model.parakeetUpgradeTarget {
+            }
+
+            if let size = model.legacyParakeetV3SizeText {
                 LabeledContent {
                     Button {
-                        model.upgradeParakeet()
+                        model.deleteLegacyParakeetV3()
                     } label: {
-                        Text(String(format: L("Switch to %@", locale: locale), target.displayLabel))
+                        Text("Delete", bundle: .module)
                     }
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(String(format: L("%@ is available", locale: locale), target.displayLabel))
-                        Text("Fewer recognition errors at the same speed. The deprecated model is removed afterwards.", bundle: .module)
+                        Text("Parakeet TDT v3 was removed", bundle: .module)
+                        Text(String(format: L("Parakeet Ultra replaces it. The old model still takes up about %@ on your Mac.", locale: locale), size))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
