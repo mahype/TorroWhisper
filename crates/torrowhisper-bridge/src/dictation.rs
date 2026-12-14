@@ -1822,6 +1822,14 @@ pub(crate) fn run_whisper_inference(
         // recognized one (#92). Short takes keep the settings as they are.
         params.set_no_timestamps(false);
         params.set_single_segment(false);
+        // By default whisper.cpp feeds the text of the previous window to the
+        // decoder as a prompt. Where a window ends mid-sentence, Large v3
+        // finishes the sentence with a timestamp at the window edge, then
+        // copies its start from that prompt into the next window again, or
+        // invents a clause there (#95). Decoding each window on its own audio
+        // removes those boundary repeats; like `condition_on_previous_text =
+        // False` in OpenAI's reference implementation.
+        params.set_n_max_text_ctx(0);
     }
 
     // Serialize all Whisper inference process-wide. Today the paths (a live

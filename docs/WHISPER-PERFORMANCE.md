@@ -1,4 +1,4 @@
-# Whisper-Performance: Messnachweise zu #43, #88 und #92
+# Whisper-Performance: Messnachweise zu #43, #88, #92 und #95
 
 Messung vom **08.10.2026** auf einem **Apple M4 Max (Mac16,5), 128 GiB RAM,
 macOS 26.6.2**, Rust 1.96.0, whisper-rs 0.16.0 / whisper.cpp 1.8.3.
@@ -327,8 +327,80 @@ OW_TEST_WAV48=/tmp/long.wav OW_TEST_REF_TEXT_FILE=/tmp/long.txt \
 cargo test --release -p torrowhisper-bridge final_pass_long_take -- --ignored --nocapture
 ```
 
-Bekannte Grenze (in der Planung gemessen): Large v3 liegt beim 180-s-Clip nach dem Fix bei WER 6,9 %
-(vorher 68 %), also über der Zielmarke; dieser Rest ist nicht Teil von #92.
+Bekannte Grenze (in der Planung gemessen): Large v3 lag beim 180-s-Clip nach dem Fix bei WER 6,9 %
+(vorher 68 %), also über der Zielmarke. Behoben in #95, siehe nächster Abschnitt.
+
+## Large v3 bei langen Takes (#95)
+
+Nach #92 blieb Large v3 bei langen Takes ohne Pause über der Zielmarke von
+WER 0,05. Die Segmente mit Zeitstempeln (vorübergehend ausgegeben) zeigen die
+Ursache: whisper.cpp gibt dem Decoder den Text des vorigen 30-s-Fensters als
+Prompt mit (`n_max_text_ctx`, Standard 16384, über `prompt_past1` innerhalb
+eines `whisper_full`-Aufrufs; `no_context` leert ihn nur zu Beginn des Aufrufs).
+Endet ein Fenster mitten im Satz, schließt Large v3 den Satz mit einem
+Zeitstempel am Fensterrand ab und schreibt den Satzanfang im nächsten Fenster
+aus dem Prompt noch einmal hin, oder erfindet dort einen Satzteil. Beispiel,
+Fensterrand bei 51,88 s:
+
+```text
+47,08–51,84  Gleichzeitig planten wir die Heizung neu, denn der alte Ölkessel verbrauchtete.
+51,88–55,34  Der alte Ölkessel verbrauchte enorm viel Brennstoff und war längst nicht mehr zeitgemäß.
+```
+
+Beim 188-s-Clip kam an einem Fensterrand „dass die Arbeiten in den Medien nicht
+mehr so schnell wie früher werden“ hinzu, das nicht gesprochen wurde, an einem
+anderen fehlte „und Künstler“. Turbo Q5_0 zeigt das kaum.
+
+`run_whisper_inference` setzt deshalb für Takes über 30 s zusätzlich
+`n_max_text_ctx = 0`: Jedes Fenster wird nur aus seinem eigenen Audio
+decodiert (wie `condition_on_previous_text=False` in OpenAIs Referenz). Takes
+bis 30 s haben nur ein Fenster und bleiben unverändert, ebenso Live-Vorschau
+und Warmup (`base_full_params`).
+
+Getestete Ansätze, Large v3, WER de/auto (165-s-Clip / 188-s-Clip):
+
+| Ansatz | 165 s | 188 s | Inferenz 188 s |
+|---|---|---|---|
+| Stand nach #92 (Zeitstempel, Prompt aus vorigem Fenster) | 0,033 | 0,046 | 27,3–27,6 s |
+| `n_max_text_ctx = 0` (umgesetzt) | 0,015 | 0,005 | 12,1–14,7 s |
+| Schnitt an der leisesten Stelle zwischen 15 und 28 s, Stücke einzeln ohne Prompt | 0,010 | 0,007 | 18,1–23,2 s |
+| Schnitt wie oben, voriges Stück als Prompt | 0,015 | 0,007 | 17,9–21,6 s |
+
+Der Schnitt ist beim 165-s-Clip knapp besser, braucht aber eigene Schnittlogik
+und ist langsamer; `n_max_text_ctx = 0` ist ein einzelner Parameter. Die
+verbliebenen Fehler sind einzelne Wörter („50er“ statt „fünfziger“,
+„Eichenbullen“, Getrennt- und Zusammenschreibung), keine Wiederholungen mehr.
+
+Messung auf dem M4 Max mit `final_pass_long_take_keeps_word_error_rate`, Clips
+mit `say -v Anna --data-format=LEI16@48000` (13,8 s `REFERENCE_TEXT`; 43,9 s aus
+sechs Sätzen mit `[[slnc 1500]]`; 165 s aus 396 und 188 s aus 410 Wörtern ohne
+Pausenmarker). Die Clips sind andere als in #92, daher weichen die Werte von
+Turbo Q5_0 von der Tabelle oben ab. WER de/auto (gleich in beiden Sprachen),
+Inferenzzeit de/auto, vorher (Stand `main` nach #92) / nachher:
+
+| Modell | Clip | WER vorher | WER nachher | Inferenz vorher | Inferenz nachher |
+|---|---|---|---|---|---|
+| Large v3 | 13,8 s | 0,000 | 0,000 | 2,2 / 1,5 s | 0,9 / 1,3 s |
+| Large v3 | 43,9 s mit Pausen | 0,000 | 0,000 | 2,5 / 3,0 s | 2,3 / 2,9 s |
+| Large v3 | 165 s ohne Pause | 0,033 | 0,015 | 12,7 / 13,7 s | 10,8 / 11,5 s |
+| Large v3 | 188 s ohne Pause | 0,046 | 0,005 | 27,6 / 27,3 s | 12,1 / 14,7 s |
+| Turbo Q5_0 | 13,8 s | 0,000 | 0,000 | 1,2 / 0,7 s | 0,4 / 0,8 s |
+| Turbo Q5_0 | 43,9 s mit Pausen | 0,000 | 0,000 | 1,4 / 1,7 s | 1,0 / 1,4 s |
+| Turbo Q5_0 | 165 s ohne Pause | 0,020 | 0,018 | 6,7 / 6,5 s | 4,2 / 6,4 s |
+| Turbo Q5_0 | 188 s ohne Pause | 0,005 | 0,000 | 9,0 / 8,7 s | 5,8 / 6,7 s |
+
+Die Inferenzzeiten schwanken zwischen Läufen um bis zu eine Sekunde (13,8 s
+ist der erste Lauf nach dem Laden). Warum Large v3 beim 188-s-Clip ohne Prompt
+deutlich schneller ist, wurde nicht gesondert gemessen; naheliegend sind weniger
+Wiederholungen und Fallback-Durchläufe an den Fensterrändern.
+
+Aufruf für Large v3:
+
+```bash
+OW_TEST_MODEL=~/Library/Application\ Support/com.gettorro.TorroWhisper/models/ggml-large-v3.bin \
+OW_TEST_WAV48=/tmp/long.wav OW_TEST_REF_TEXT_FILE=/tmp/long.txt \
+cargo test --release -p torrowhisper-bridge final_pass_long_take -- --ignored --nocapture
+```
 
 ## Reproduzieren
 
