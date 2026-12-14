@@ -331,7 +331,9 @@ mod tests {
     /// Measures the final pass on a long take (#92): a clip over 30 s, spoken
     /// without a pause, must come out complete. Without window timestamps
     /// whisper.cpp jumps a fixed 30 s after every window and loses the text
-    /// the decoder did not reach.
+    /// the decoder did not reach. With the previous window's text as prompt,
+    /// Large v3 repeated or invented text at window edges (#95); run it with
+    /// `ggml-large-v3.bin` as well.
     ///
     /// ```text
     /// OW_TEST_MODEL=~/Library/Application\ Support/com.gettorro.TorroWhisper/models/ggml-large-v3-turbo-q5_0.bin \
