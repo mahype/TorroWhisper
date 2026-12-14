@@ -20,7 +20,7 @@ use llama_cpp_2::{
     context::params::LlamaContextParams,
     llama_backend::LlamaBackend,
     llama_batch::LlamaBatch,
-    model::{AddBos, LlamaModel, params::LlamaModelParams},
+    model::{LlamaModel, params::LlamaModelParams},
     sampling::LlamaSampler,
 };
 use serde::{Deserialize, Serialize};
@@ -203,9 +203,10 @@ fn generate(
         HelperTask::Chat => build_gemma_conversation_prompt(system_prompt, user_text),
         HelperTask::PostProcessing => build_gemma_chat_prompt(system_prompt, user_text),
     };
-    let tokens = model
-        .str_to_token(&prompt, AddBos::Always)
-        .map_err(|err| format!("LLM tokenization failed: {err}"))?;
+    let vocab = model.vocab();
+    // add_special = true adds the BOS token (formerly `AddBos::Always`),
+    // parse_special = true keeps the Gemma turn markers as control tokens.
+    let tokens = vocab.tokenize(prompt.as_bytes(), true, true);
 
     if tokens.is_empty() {
         return Err("LLM prompt produced no tokens.".to_owned());
@@ -234,6 +235,7 @@ fn generate(
     let mut sampler = LlamaSampler::chain_simple([LlamaSampler::greedy()]);
 
     let mut decoder = encoding_rs::UTF_8.new_decoder();
+    let mut piece_bytes = Vec::new();
     let mut output = String::new();
     let mut n_cur = n_input;
     let n_max = n_input + MAX_OUTPUT_TOKENS;
@@ -242,15 +244,13 @@ fn generate(
         let token = sampler.sample(&ctx, batch.n_tokens() - 1);
         sampler.accept(token);
 
-        if model.is_eog_token(token) {
+        if vocab.is_eog(token) {
             break;
         }
 
-        let piece = model
-            .token_to_piece(token, &mut decoder, false, None)
-            .map_err(|err| format!("LLM detokenization failed: {err}"))?;
-
-        output.push_str(&piece);
+        piece_bytes.clear();
+        vocab.token_to_piece_into(token, &mut piece_bytes, false, None);
+        decode_piece(&mut decoder, &piece_bytes, &mut output)?;
 
         if let Some(idx) = output.find(STOP_SEQUENCE) {
             output.truncate(idx);
@@ -276,6 +276,27 @@ fn generate(
     }
 
     Ok(cleaned)
+}
+
+/// Streams the raw bytes of one token through `decoder` into `output`.
+///
+/// A token can end in the middle of a multi-byte UTF-8 sequence; the decoder
+/// keeps that incomplete tail and completes it with the next token. This is
+/// what `LlamaModel::token_to_piece` did internally up to llama-cpp-2 0.1.157.
+fn decode_piece(
+    decoder: &mut encoding_rs::Decoder,
+    bytes: &[u8],
+    output: &mut String,
+) -> Result<(), String> {
+    let max_len = decoder
+        .max_utf8_buffer_length(bytes.len())
+        .ok_or_else(|| "LLM detokenization failed: token output is too large".to_owned())?;
+    output.reserve(max_len);
+    let (result, read, _) = decoder.decode_to_string(bytes, output, false);
+    if !matches!(result, encoding_rs::CoderResult::InputEmpty) || read != bytes.len() {
+        return Err("LLM detokenization failed: token was not fully decoded".to_owned());
+    }
+    Ok(())
 }
 
 fn build_gemma_chat_prompt(mode_instruction: &str, transcript: &str) -> String {
@@ -465,5 +486,17 @@ mod tests {
         let err = serde_json::to_string(&Response::failure("kaputt".to_owned())).unwrap();
         assert!(!err.contains('\n'));
         assert!(err.contains("kaputt"));
+    }
+
+    #[test]
+    fn decode_piece_joins_utf8_split_across_tokens() {
+        // "ß🚀" split mid-character, as byte-level tokens can be.
+        let bytes = "ß🚀".as_bytes();
+        let mut decoder = encoding_rs::UTF_8.new_decoder();
+        let mut output = String::new();
+        for chunk in [&bytes[..1], &bytes[1..3], &bytes[3..]] {
+            decode_piece(&mut decoder, chunk, &mut output).unwrap();
+        }
+        assert_eq!(output, "ß🚀");
     }
 }
