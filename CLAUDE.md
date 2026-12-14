@@ -2,6 +2,9 @@
 
 Guidance for AI agents (and humans) working in this repository.
 
+Für Arbeitsablauf, Branch-, Commit- und PR-Konventionen sowie Design-Regeln
+siehe [AGENTS.md](AGENTS.md).
+
 ## Issues müssen KI-optimiert geschrieben werden
 
 **Jedes Issue, das wir anlegen, MUSS so formuliert sein, dass es anschließend von
@@ -27,3 +30,10 @@ Konkret heißt das:
 
 Faustregel: Eine KI, die *nur* das Issue liest (ohne diesen Chat), muss die Aufgabe
 korrekt und vollständig umsetzen können.
+
+## Issues sind öffentlich
+
+Das Repository `mahype/TorroWhisper` ist öffentlich — damit auch alle Issues,
+Kommentare und Pull Requests. Keine internen Infos hineinschreiben: keine
+Secrets, keine lokalen Pfade von Entwicklerrechnern, keine Rechner- oder
+Bot-Namen, keine Kunden- oder Kontodaten.
