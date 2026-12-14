@@ -140,6 +140,11 @@ einen interaktiven Design-Guide (`design-guide.html`).
 Logo-Varianten oder Schnitte nicht raten und nicht aus dem Bestand der App
 ableiten — die App ist nicht die Quelle, `torro-design` ist es.
 
+TorroWhisper-eigene Abweichungen und Ergänzungen zum Familien-Guide (u. a. aus
+der Barrierefreiheits-Umsetzung #10: Rot für die Aufnahme, Textfarbe kleiner
+Texte, Toasts) stehen in [`docs/DESIGN.md`](docs/DESIGN.md). Bei einem Konflikt
+gilt für TorroWhisper diese Datei.
+
 ### ⚠️ Lizenz-Grenze: dieses Repo ist öffentlich
 
 `mahype/torro-design` ist **privat**, `mahype/TorroWhisper` ist **öffentlich**.
