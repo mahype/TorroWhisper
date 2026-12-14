@@ -1,5 +1,10 @@
 # Sparkle Auto-Updates Implementation Plan
 
+> **Status: implemented** (Sparkle auto-updates, shipped in v0.2.0). This is a
+> historical planning document and is not kept up to date; see
+> [ARCHITECTURE.md](../../ARCHITECTURE.md#auto-updates-sparkle) and
+> [RELEASING.md](../../RELEASING.md) for the current state.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Ship TorroWhisper with an in-app auto-updater (Sparkle 2.x) wired into the existing signed-and-notarized release pipeline. Updates are checked in the background every 24 h, downloaded automatically, and applied on user confirmation.
