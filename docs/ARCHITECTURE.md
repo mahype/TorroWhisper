@@ -72,9 +72,9 @@ Key types:
 - `TriggerMode` — `PushToTalk`, `Toggle`.
 - `TranscriptionBackend` — `Parakeet` (Apple-Silicon default), `Whisper` (Intel default and optional alternative), or `Cloud` (opt-in; the model is chosen in `AppSettings::cloud_transcription`).
 - `CloudTranscriptionProvider` — `OpenAi` and `Mistral` (the latter shares the Keychain key with Mistral post-processing). The curated models live in `CLOUD_TRANSCRIPTION_CATALOG`: *GPT Transcribe*, *Voxtral Small Transcribe 3*, *GPT-4o Transcribe*, *GPT-4o mini Transcribe*, and *Whisper (OpenAI API)*.
-- `ParakeetModel` — `Ultra` (default, recommended), `Redux` (experimental, macOS 15+), `V2` (English only, experimental), `V3` (deprecated, successor `Ultra`).
+- `ParakeetModel` — `Ultra` (default, recommended), `Redux` (experimental, macOS 15+), `V2` (English only, experimental). Parakeet TDT v3 was removed; a stored `v3` deserializes as `Ultra`.
 - `ModelTier` — `Recommended`, `Stable`, `Experimental`, `Deprecated` (#67). Every model enum classifies itself through a `tier()` function, so all lists in the UI group models the same way.
-- `ModelPreset` — the seven optional Whisper presets. The enum variants (`Tiny`, `Light`, `Standard`, `Quality`, `LargeV3TurboQ5_0`, `LargeV3Turbo`, `LargeV3`) map to the display names *Whisper Tiny*, *Base*, *Small*, *Medium*, *Large v3 Turbo Q5_0*, *Large v3 Turbo*, and *Large v3*.
+- `ModelPreset` — the seven optional Whisper presets. Variant names are historical serde keys; the short name (`label`) is the Whisper model: `Tiny` → Tiny, `Light` → Base, `Standard` → Small, `Quality` → Medium, `LargeV3TurboQ5_0` → Large v3 Turbo Q5_0, `LargeV3Turbo` → Large v3 Turbo, `LargeV3` → Large v3. The display names add the size, e.g. *Whisper Base (148 MB)*.
 - `LlmModelRef::AppleSystem` — the system-managed Apple Foundation Models post-processing backend.
 - `LlmPreset` — downloadable Gemma 4 models: the current QAT Q4_0 builds `SmallQat` (E2B), `MediumQat` (E4B, recommended), and `LargeQat` (12B), plus the deprecated Q4_K_M presets `Small`, `Medium`, and `Large` (26B), each naming its QAT successor.
 - `LlmBackendKind` / `LlmModelRef` — every post-processing model source: Apple Foundation Models, local GGUF (preset or custom), Ollama, LM Studio, and the cloud providers OpenAI, Mistral, DeepSeek, Grok, Anthropic, and Gemini.
@@ -94,7 +94,7 @@ Module responsibilities:
 | --- | --- |
 | [lib.rs](../crates/torrowhisper-bridge/src/lib.rs) | FFI entry points, the `BridgeRuntime` aggregate that owns all subsystems |
 | [dictation.rs](../crates/torrowhisper-bridge/src/dictation.rs) | Mic capture via `cpal`, VAD-based silence detection, and routing to Parakeet, Whisper, or cloud transcription |
-| [parakeet.rs](../crates/torrowhisper-bridge/src/parakeet.rs) | Parakeet models (Ultra, Redux, TDT v2, TDT v3) through FluidAudio, Core ML, and the Apple Neural Engine; first-run preparation and process-lifetime state |
+| [parakeet.rs](../crates/torrowhisper-bridge/src/parakeet.rs) | Parakeet models (Ultra, Redux, TDT v2) through FluidAudio, Core ML, and the Apple Neural Engine; first-run preparation and process-lifetime state |
 | [cloud_transcription.rs](../crates/torrowhisper-bridge/src/cloud_transcription.rs) | Opt-in cloud speech-to-text over the `/audio/transcriptions` endpoint of OpenAI or Mistral; a failed request is reported, never retried locally |
 | [streaming_transcription.rs](../crates/torrowhisper-bridge/src/streaming_transcription.rs) | Live transcription while recording (#41, Whisper only) |
 | [transcript_stabilizer.rs](../crates/torrowhisper-bridge/src/transcript_stabilizer.rs) | Splits live hypotheses into committed and still-revising text for the recording bubble |

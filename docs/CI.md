@@ -91,7 +91,7 @@ Configured in [.github/dependabot.yml](../.github/dependabot.yml):
 - **`cargo`** ecosystem, weekly, up to 5 PRs. Grouped by patch/minor into a single "rust-deps" PR to reduce noise.
 - **`github-actions`** ecosystem, weekly, up to 5 PRs. Grouped into one "actions" PR.
 
-Every Dependabot PR runs the full CI workflow. Green CI is necessary but not always sufficient: grouped Rust updates can bring breaking API changes — for example, a new `llama-cpp-2` may require adjustments in `torrowhisper-llm-helper` (see [PR #105](https://github.com/mahype/TorroWhisper/pull/105)). Review such PRs like any other code change.
+Every Dependabot PR runs the full CI workflow. Green CI is necessary but not always sufficient: grouped Rust updates can bring breaking API changes — for example, `llama-cpp-2` 0.1.161 required the LLM helper (`torrowhisper-llm-helper`) to move to the new vocabulary API (Dependabot [PR #105](https://github.com/mahype/TorroWhisper/pull/105), adapted in [PR #110](https://github.com/mahype/TorroWhisper/pull/110)). Review such PRs like any other code change.
 
 Swift SPM updates (Sparkle) are **not** covered automatically — SPM dependabot requires a checked-in `Package.resolved`, which this repo does not use. Review Sparkle manually every few months.
 

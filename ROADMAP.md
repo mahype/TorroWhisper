@@ -5,7 +5,7 @@ Diese Datei ordnet die geplanten und laufenden Arbeiten an TorroWhisper ein.
 sie nur nach Priorität und gibt Kontext. Was bereits ausgeliefert ist, steht
 ausführlich im [CHANGELOG](CHANGELOG.md).
 
-Stand: v0.12.2 (09.11.2026) und `main` vom 14.12.2026.
+Stand: v0.12.2 (09.11.2026) und `main` vom 14.12.2026 (inkl. PR #103, #104, #110).
 
 ---
 
@@ -57,6 +57,13 @@ erste Release, das die Änderung enthält.
   werden von OpenAI am 26.02.2027 abgeschaltet. Enthält zusätzlich einen CI-Fix
   (RustSec-Lockfile, FluidAudio-Schritt) —
   [PR #103](https://github.com/mahype/TorroWhisper/pull/103)
+- **Parakeet TDT v3 entfernt, Whisper-Kurznamen korrigiert** — v3 wird nicht
+  mehr angeboten; Installationen mit v3 wechseln auf Parakeet Ultra, die alten
+  Dateien lassen sich über einen einmaligen Hinweis löschen —
+  [PR #104](https://github.com/mahype/TorroWhisper/pull/104)
+- **Abhängigkeiten aktualisiert, LLM-Helper an llama-cpp-2 0.1.161 angepasst**
+  (neue Vokabular-API für Tokenisierung) —
+  [PR #110](https://github.com/mahype/TorroWhisper/pull/110)
 
 ---
 
@@ -65,8 +72,6 @@ erste Release, das die Änderung enthält.
 Offene Pull Requests bzw. Issues, an denen gerade gearbeitet wird. **Nicht
 erledigt**, bis sie gemergt und released sind.
 
-- **Parakeet TDT v3 entfernen, Whisper-Kurznamen korrigieren** —
-  [PR #104](https://github.com/mahype/TorroWhisper/pull/104)
 - **Andere Sprachchats beim Diktieren stummschalten** — neue Einstellung; ersetzt
   den Ansatz aus [#100](https://github.com/mahype/TorroWhisper/issues/100) /
   [PR #101](https://github.com/mahype/TorroWhisper/pull/101) (frei
