@@ -16,6 +16,11 @@ jobs:
     # A cold build (e.g. after a new stable rustc invalidates the rust-cache
     # key) takes ~30 min on its own; leave room so the cache gets saved.
     timeout-minutes: 45
+    # rustsec/audit-check reports its result as a check run, which needs
+    # checks: write. Everything else in this job only reads the repository.
+    permissions:
+      contents: read
+      checks: write
     env:
       # Opt whisper.cpp's CMake out of -mcpu=native, which newer Apple clang
       # on the macOS runner rejects. The flag is only used for native-CPU
