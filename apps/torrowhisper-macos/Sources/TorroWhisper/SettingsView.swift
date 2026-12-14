@@ -794,6 +794,10 @@ struct SettingsView: View {
                         step: 50
                     )
                     .frame(width: 200)
+                    .accessibilityLabel(Text("Silence stop", bundle: .module))
+                    .accessibilityValue(
+                        String(format: L("%d milliseconds", locale: locale), Int(model.settings.vadSilenceMs))
+                    )
                     Text("\(model.settings.vadSilenceMs) ms")
                         .foregroundStyle(.secondary)
                         .monospacedDigit()

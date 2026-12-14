@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct OnboardingView: View {
@@ -13,6 +14,9 @@ struct OnboardingView: View {
     @State private var automaticInsertionBeforeTest: Bool?
     @State private var testText = ""
     @FocusState private var testFieldFocused: Bool
+    /// VoiceOver focus: moved to the first heading of the new step on every
+    /// step change, so the cursor does not stay on a now-disabled button (#115).
+    @AccessibilityFocusState private var focusedStep: Int?
 
     private static let transcriptionStep = 1
     private static let testStep = 3
@@ -47,6 +51,7 @@ struct OnboardingView: View {
             }
         }
         .onChange(of: model.onboardingStep) { _, newStep in
+            announceStepChange(to: newStep)
             if newStep == Self.transcriptionStep {
                 prepareDefaultTranscriptionModel()
             }
@@ -158,6 +163,7 @@ struct OnboardingView: View {
                 }
             } header: {
                 Text("Audio source", bundle: .module)
+                    .accessibilityFocused($focusedStep, equals: 0)
             } footer: {
                 Text("NVIDIA Parakeet supports 25 European languages and detects the spoken language automatically. TorroWhisper selects your first supported macOS language by default.", bundle: .module)
                     .font(.caption)
@@ -257,6 +263,7 @@ struct OnboardingView: View {
             }
         } header: {
             Text("Transcription", bundle: .module)
+                .accessibilityFocused($focusedStep, equals: Self.transcriptionStep)
         } footer: {
             Text("Required. NVIDIA Parakeet is downloaded and prepared automatically when this page opens. Other transcription and post-processing models can be configured later in Settings.", bundle: .module)
                 .font(.caption)
@@ -276,6 +283,7 @@ struct OnboardingView: View {
                 )
             } header: {
                 Text("Accessibility", bundle: .module)
+                    .accessibilityFocused($focusedStep, equals: 2)
             } footer: {
                 Text("Needed so TorroWhisper can type the transcribed text into other apps.", bundle: .module)
                     .font(.caption)
@@ -304,6 +312,7 @@ struct OnboardingView: View {
                 VStack(spacing: 4) {
                     Text("Everything is set up.", bundle: .module)
                         .font(.title2.weight(.semibold))
+                        .accessibilityFocused($focusedStep, equals: Self.testStep)
                     Text("You're ready to dictate. Try your shortcut once before you get started.", bundle: .module)
                         .font(.callout)
                         .foregroundStyle(.secondary)
@@ -526,6 +535,30 @@ struct OnboardingView: View {
 
     private var dictationBusy: Bool {
         model.runtime.isRecording || model.runtime.isTranscribing || model.runtime.isPostProcessing
+    }
+
+    /// Moves the VoiceOver focus to the new step and says which step it is.
+    /// Waits one run-loop turn so the new step's views exist first. The
+    /// announcement is queued (medium priority) behind what VoiceOver reads
+    /// for the newly focused heading instead of cutting it off.
+    private func announceStepChange(to step: Int) {
+        let announcement = onboardingStepAnnouncement(
+            step: step,
+            total: Self.lastStep + 1,
+            title: stepTitle,
+            locale: locale
+        )
+        DispatchQueue.main.async {
+            focusedStep = step
+            NSAccessibility.post(
+                element: NSApp as Any,
+                notification: .announcementRequested,
+                userInfo: [
+                    .announcement: announcement,
+                    .priority: NSAccessibilityPriorityLevel.medium.rawValue,
+                ]
+            )
+        }
     }
 
     private func advanceToNextStep() {

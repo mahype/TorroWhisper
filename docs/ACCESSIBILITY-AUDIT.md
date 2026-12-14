@@ -4,6 +4,10 @@
 > zugänglichen Aufnahme-Bubble (*Large view*, *High contrast*, v0.4.0). Vor einer
 > Umsetzung die Befunde gegen den aktuellen Code prüfen, siehe
 > [#10](https://github.com/mahype/TorroWhisper/issues/10).
+>
+> **Teil A (Labels und Ansagen, [#115](https://github.com/mahype/TorroWhisper/issues/115))
+> ist umgesetzt.** Erledigte Punkte sind unten mit ✅ markiert; was davon
+> noch offen ist (Design-Entscheidung, Teile B bis D), steht jeweils dabei.
 
 **Datum:** 2026-06-10 · **Basis:** Code-Audit aller SwiftUI/AppKit-UI-Dateien.
 **Hinweis:** WCAG 2.1 gilt formal für Web-Inhalte. Für native Software gilt
@@ -48,7 +52,9 @@ Accessibility Inspector, „Reduce Motion" und „Increase Contrast".
 - **WCAG:** 2.3.3 (Animation, AAA — Apple-HIG-Pflicht trotzdem), 2.2.2 (Pause/Stop/Hide, A — blinkende Inhalte)
 - **Fix:** `@Environment(\.accessibilityReduceMotion)` auswerten: statischer Dot, eingefrorene/gedimmte Waveform. Blinkfrequenz generell auf ≤1–2 Hz senken.
 
-### 4. Menüleisten-Icon: Zustand nur visuell
+### 4. ✅ Menüleisten-Icon: Zustand nur visuell
+> **Erledigt (#115):** `accessibilityDescription` und Accessibility-Label des Buttons je nach Zustand (bereit, nimmt auf, verarbeitet, Fehler). Der Tooltip zeigt weiterhin die Statuszeile.
+
 `AppDelegate.swift` (`statusImage()`): `megaphone` vs. `megaphone.fill`, `accessibilityDescription` immer „TorroWhisper".
 - VoiceOver-Nutzer hören nie, ob Aufnahme läuft.
 - **WCAG:** 1.4.1 (Use of Color/visuell allein, A), 4.1.2 (A)
@@ -69,7 +75,9 @@ Accessibility Inspector, „Reduce Motion" und „Increase Contrast".
 - **WCAG:** 1.4.3 (Kontrast Text, AA), 1.4.11 (Non-text Contrast, AA)
 - **Fix:** Kontraste messen (Accessibility Inspector / Sim Daltonism), Badge-Texte auf `.primary` mit farbigem Hintergrund umstellen oder dunklere Farbtöne verwenden.
 
-### 7. HotkeyRecorderField: Capture-NSView ohne Accessibility
+### 7. ✅ HotkeyRecorderField: Capture-NSView ohne Accessibility
+> **Erledigt (#115):** Rolle, Label, Hinweis und Wert am Capture-View, Ansage beim Start der Aufnahme, Icon versteckt. Tab-/Escape-Verhalten und das Belegen von Escape bleiben unverändert (eigene Design-Entscheidung).
+
 `HotkeyRecorderField.swift` (`HotkeyCaptureView`, NSViewRepresentable):
 - Fängt alle keyDown-Events; keine `accessibilityRole`/`Label`/`Hint` am NSView. VoiceOver-Nutzer wissen nicht, dass sie in einem Capture-Modus sind und dass Escape abbricht → faktisch Keyboard-Trap-Risiko.
 - Keyboard-Icon (Zeile ~32) ohne Label.
@@ -77,6 +85,8 @@ Accessibility Inspector, „Reduce Motion" und „Increase Contrast".
 - **Fix:** Accessibility-Attribute am Capture-View („Hotkey-Aufnahmefeld. Tastenkombination drücken. Escape bricht ab, Rücktaste löscht."), Announcement beim Start des Capture-Modus.
 
 ### 8. Statusmeldungen unvollständig / Escape nicht kommunizierbar
+> **Teilweise erledigt (#115):** Die Aufnahme-Ansage nennt den belegten Stopp-Hotkey ausgeschrieben, Onboarding-Schrittwechsel werden angesagt und der VoiceOver-Fokus springt auf den neuen Schritt. Offen: Escape umbelegbar (Teil B–D von #10).
+
 - `AppDelegate.announceRuntimeTransition()`: Announcements nennen weder Stop-/Cancel-Möglichkeit noch Hotkey; Hotkey-Hinweis in der Bubble nur als Symbole (⌃⇧Space).
 - Onboarding: Schrittwechsel im Wizard wird nicht announced (`OnboardingView.swift`).
 - Escape als Cancel-Taste ist hartkodiert (Carbon-Handler, keyCode 53) — nicht remappbar.
@@ -87,12 +97,12 @@ Accessibility Inspector, „Reduce Motion" und „Increase Contrast".
 
 ## Priorität 2 — AA, geringeres Risiko
 
-9. **MicSwitchToastView**: Icon ohne `.accessibilityHidden(true)` bzw. Label; hartkodiert weiß-auf-schwarz (funktioniert, aber „Increase Contrast"/Farbschema-unabhängig prüfen); Auto-Dismiss 2,8 s — Announcement existiert (gut), reicht damit für 2.2.1, aber Announcement erst nach `orderFrontRegardless()` posten (Race).
-10. **SettingsView Slider (VAD-Threshold, ~449–464)**: kein eigenes `accessibilityLabel`/`accessibilityValue` am Slider — Wert (ms) wird VoiceOver nicht klar zugeordnet. (4.1.2)
-11. **LanguageModelsManagerSheet:157,164**: „+ Choose file…"-Buttons — „+" wird vorgelesen; Label ohne „+" setzen. (1.1.1)
-12. **AppDelegate Submenüs** (Mode/Model/Mic/History): beim Erstellen `setAccessibilityLabel` setzen, nicht erst beim Befüllen. (1.3.1)
-13. **RecordingIndicatorView Waveform**: kein `accessibilityLabel` am Waveform-Container („Audiopegel-Anzeige"). (1.1.1)
-14. **Onboarding-Wizard**: `navigationTitle` wechselt, Fokus springt nicht zum neuen Inhalt; Fokus-Management pro Schritt ergänzen. (2.4.3)
+9. ✅ *(#115: Icon versteckt, Ansage nach `orderFrontRegardless()`, auch im MicProblemToast; Farbschema offen)* **MicSwitchToastView**: Icon ohne `.accessibilityHidden(true)` bzw. Label; hartkodiert weiß-auf-schwarz (funktioniert, aber „Increase Contrast"/Farbschema-unabhängig prüfen); Auto-Dismiss 2,8 s — Announcement existiert (gut), reicht damit für 2.2.1, aber Announcement erst nach `orderFrontRegardless()` posten (Race).
+10. ✅ *(#115)* **SettingsView Slider (VAD-Threshold, ~449–464)**: kein eigenes `accessibilityLabel`/`accessibilityValue` am Slider — Wert (ms) wird VoiceOver nicht klar zugeordnet. (4.1.2)
+11. ✅ *(#115; dazu CloudModelsSheet: Papierkorb-Label, Platzhalter „API key“ lokalisiert)* **LanguageModelsManagerSheet:157,164**: „+ Choose file…"-Buttons — „+" wird vorgelesen; Label ohne „+" setzen. (1.1.1)
+12. ✅ *(#115: Titel werden beim Start vor dem ersten Öffnen gesetzt, Untermenüs selbst benannt)* **AppDelegate Submenüs** (Mode/Model/Mic/History): beim Erstellen `setAccessibilityLabel` setzen, nicht erst beim Befüllen. (1.3.1)
+13. ✅ *(#115; dazu Arbeitspunkte und Fertig-Häkchen der kompakten Blase)* **RecordingIndicatorView Waveform**: kein `accessibilityLabel` am Waveform-Container („Audiopegel-Anzeige"). (1.1.1)
+14. ✅ *(#115)* **Onboarding-Wizard**: `navigationTitle` wechselt, Fokus springt nicht zum neuen Inhalt; Fokus-Management pro Schritt ergänzen. (2.4.3)
 15. **Icon-Only-Buttons in History** (`AppUIComponents.swift:418,425`): Labels vorhanden, aber Klickfläche klein — `.frame(minWidth: 28, minHeight: 28)`+ erwägen. (2.5.5, AAA — optional)
 
 ---

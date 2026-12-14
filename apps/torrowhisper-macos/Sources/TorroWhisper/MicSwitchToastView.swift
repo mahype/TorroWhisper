@@ -8,6 +8,8 @@ struct MicSwitchToastView: View {
             Image(systemName: "mic.and.signal.meter")
                 .font(.system(size: 18, weight: .semibold))
                 .foregroundStyle(.white)
+                // Decorative: the message says everything (#115).
+                .accessibilityHidden(true)
 
             Text(message)
                 .font(.system(size: 13, weight: .medium))

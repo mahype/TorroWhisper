@@ -90,7 +90,7 @@ struct CloudModelsSheet: View {
                         Text(backend.displayName)
                             .frame(width: 100, alignment: .leading)
                         SecureField(
-                            keyStored[backend] == true ? "••••••••" : "API key",
+                            keyStored[backend] == true ? "••••••••" : L("API key", locale: locale),
                             text: keyBinding(backend)
                         )
                         Button {
@@ -106,6 +106,9 @@ struct CloudModelsSheet: View {
                                 Image(systemName: "trash")
                             }
                             .help(L("Remove stored key", locale: locale))
+                            .accessibilityLabel(
+                                String(format: L("Remove stored key for %@", locale: locale), backend.displayName)
+                            )
                         }
                     }
                     if keyStored[backend] == true {

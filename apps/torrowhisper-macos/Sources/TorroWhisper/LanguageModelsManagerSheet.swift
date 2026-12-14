@@ -312,6 +312,8 @@ struct LanguageModelsManagerSheet: View {
                 } label: {
                     Text("+ Choose file…", bundle: .module)
                 }
+                // VoiceOver would read the "+" as "plus" (#115).
+                .accessibilityLabel(Text("Choose file…", bundle: .module))
                 Button {
                     urlDialogName = ""
                     urlDialogUrl = ""
@@ -319,6 +321,7 @@ struct LanguageModelsManagerSheet: View {
                 } label: {
                     Text("+ Load from URL", bundle: .module)
                 }
+                .accessibilityLabel(Text("Load from URL", bundle: .module))
             }
         } header: {
             Text("Custom models", bundle: .module)
