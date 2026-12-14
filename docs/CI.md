@@ -30,9 +30,10 @@ Steps, in order:
 9. **`cargo deny`** — `cargo-deny` is installed via `taiki-e/install-action@v2` (the official `EmbarkStudios/cargo-deny-action` is a container action and therefore Linux-only, which does not fit our macOS runner). Runs `check bans licenses sources` against [`deny.toml`](../deny.toml). Fails on license violations, banned crates, or unknown registries.
 10. **SwiftLint** — installed via `brew install swiftlint`, runs against `apps/torrowhisper-macos/Sources`. Configured in [`.swiftlint.yml`](../.swiftlint.yml). Currently **non-strict** — warnings do not fail the build. See [Strictness roadmap](#strictness-roadmap) below.
 11. **`swift format lint --recursive`** — Apple's swift-format (bundled with Xcode 16), configured in [`.swift-format`](../.swift-format). Also non-strict for now.
-12. **`cargo build -p torrowhisper-bridge`** — produces the static lib that the Swift package links against.
-13. **`swift build --package-path apps/torrowhisper-macos`** — compiles the Swift app against the Rust bridge.
-14. **`swift test --package-path apps/torrowhisper-macos`** — runs the `TorroWhisperTests` target. See [Swift tests](#swift-tests).
+12. **`cargo build -p torrowhisper-bridge`** — produces the static lib that the Swift package links against. It runs with `--message-format=json-render-diagnostics` and keeps the JSON messages in `$RUNNER_TEMP/bridge-build.jsonl`.
+13. **Locate FluidAudio bridge** — reads the `out_dir` of the `fluidaudio-rs` build script from those `build-script-executed` messages and picks the `libFluidAudioBridge.a` for the runner architecture. Do not search `target/debug/build/fluidaudio-rs-*` instead: since Cargo 1.100 the build-dir layout is different and that path no longer exists.
+14. **`swift build --package-path apps/torrowhisper-macos`** — compiles the Swift app against the Rust bridge and the FluidAudio library.
+15. **`swift test --package-path apps/torrowhisper-macos`** — runs the `TorroWhisperTests` target. See [Swift tests](#swift-tests).
 
 ### Strictness roadmap
 

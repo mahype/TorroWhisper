@@ -83,20 +83,28 @@ jobs:
       - name: swift-format lint
         run: swift format lint --recursive apps/torrowhisper-macos/Sources
 
+      # The JSON messages tell the next step where fluidaudio-rs's build script
+      # wrote the Swift library. Cargo 1.100 changed the build-dir layout
+      # (no more target/debug/build/<pkg>-<hash>/), so guessing paths breaks.
       - name: Build Rust bridge (debug)
-        run: cargo build -p torrowhisper-bridge
+        run: >-
+          cargo build -p torrowhisper-bridge --message-format=json-render-diagnostics
+          > "$RUNNER_TEMP/bridge-build.jsonl"
 
       - name: Locate FluidAudio bridge
         run: |
+          out_dirs="$(jq -r 'select(.reason == "build-script-executed" and (.package_id | contains("fluidaudio-rs"))) | .out_dir' "$RUNNER_TEMP/bridge-build.jsonl")"
+          test -n "$out_dirs"
           runner_arch="$(uname -m)"
+          fluidaudio_bridge=""
           while IFS= read -r candidate; do
             if lipo -archs "$candidate" | grep -qw "$runner_arch"; then
               fluidaudio_bridge="$candidate"
               break
             fi
-          done < <(find target/debug/build -path '*/fluidaudio-rs-*/*' -name 'libFluidAudioBridge.a' -print)
+          done < <(while IFS= read -r out_dir; do find -L "$out_dir" -name 'libFluidAudioBridge.a' -print; done <<< "$out_dirs")
           test -f "$fluidaudio_bridge"
-          echo "FLUIDAUDIO_BRIDGE=$GITHUB_WORKSPACE/$fluidaudio_bridge" >> "$GITHUB_ENV"
+          echo "FLUIDAUDIO_BRIDGE=$fluidaudio_bridge" >> "$GITHUB_ENV"
 
       - name: Build Swift app (debug)
         run: swift build --package-path apps/torrowhisper-macos -Xlinker "$FLUIDAUDIO_BRIDGE"
