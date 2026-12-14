@@ -6,19 +6,19 @@
 [![Release](https://img.shields.io/github/v/release/mahype/TorroWhisper?sort=semver&color=D50C0C)](https://github.com/mahype/TorroWhisper/releases/latest)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-macOS%2014%2B%20%7C%20Apple%20Silicon%20%26%20Intel-lightgrey?logo=apple)](#install-users)
-[![Privacy](https://img.shields.io/badge/privacy-100%25%20local-2E7D32)](#privacy)
-[![Rust](https://img.shields.io/badge/Rust-1.88%2B-000000?logo=rust)](Cargo.toml)
+[![Privacy](https://img.shields.io/badge/privacy-local%20by%20default-2E7D32)](#privacy)
+[![Rust](https://img.shields.io/badge/Rust-stable%20%28edition%202024%29-000000?logo=rust)](Cargo.toml)
 [![Swift](https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white)](apps/torrowhisper-macos/Package.swift)
 
-**Dictate anywhere on your Mac — 100% local.**
+**Dictate anywhere on your Mac — local by default.**
 
 <p align="center">
-  <img src="docs/screenshots/overview.png" alt="TorroWhisper settings overview: the red Torro header, the dictation status with a Start dictation button, and at-a-glance cards for microphone, accessibility, the NVIDIA Parakeet TDT v3 model, and the global hotkey" width="820">
+  <img src="docs/screenshots/overview.png" alt="TorroWhisper settings overview: the red Torro header, the dictation status with a Start dictation button, and at-a-glance cards for microphone, accessibility, the Parakeet transcription model, and the global hotkey" width="820">
 </p>
 
-Press a hotkey, speak, and your words land in whatever app has focus: mail, chat, your editor, the browser. On Apple Silicon, transcription uses Parakeet Ultra (a post-trained NVIDIA Parakeet TDT v3) through Core ML and the Apple Neural Engine; Intel Macs use [whisper.cpp](https://github.com/ggerganov/whisper.cpp). Nothing leaves your Mac unless you deliberately configure a remote provider.
+Press a hotkey, speak, and your words land in whatever app has focus: mail, chat, your editor, the browser. On Apple Silicon, transcription uses Parakeet Ultra (a post-trained NVIDIA Parakeet TDT v3) through Core ML and the Apple Neural Engine; Intel Macs use [whisper.cpp](https://github.com/ggerganov/whisper.cpp). Nothing leaves your Mac unless you deliberately opt into a cloud service: cloud transcription (OpenAI or Mistral) or a cloud language model for post-processing.
 
-> **Status:** macOS 14+ is stable. Windows and Linux UI shells are on the roadmap — the Rust core and bridge already compile cross-platform.
+> **Status:** macOS 14+ is stable. A desktop UI for Windows and Linux is in planning ([#99](https://github.com/mahype/TorroWhisper/issues/99)) — the Rust core and bridge already contain the platform-specific code paths.
 
 ---
 
@@ -46,8 +46,8 @@ Need permissions help, autostart setup, or uninstall steps? → [docs/INSTALL.md
 | Platform | Status |
 | --- | --- |
 | macOS 14+ (Apple Silicon & Intel) | Stable — [download](https://github.com/mahype/TorroWhisper/releases/latest) |
-| Windows | Planned |
-| Linux | Planned |
+| Windows | Planned — see [#99](https://github.com/mahype/TorroWhisper/issues/99) |
+| Linux | Planned — see [#99](https://github.com/mahype/TorroWhisper/issues/99) |
 
 ---
 
@@ -55,16 +55,22 @@ Need permissions help, autostart setup, or uninstall steps? → [docs/INSTALL.md
 
 ### Dictation
 
-- **Fully local transcription** with Parakeet Ultra on Apple Silicon and [whisper.cpp](https://github.com/ggerganov/whisper.cpp) on Intel — your voice never leaves the machine.
+- **Local transcription by default** with Parakeet Ultra on Apple Silicon and [whisper.cpp](https://github.com/ggerganov/whisper.cpp) on Intel — your voice stays on the machine unless you pick a cloud model.
 - **Global hotkey** with push-to-talk or toggle mode, plus a built-in recorder that warns about risky single-key bindings.
 - **Menu-bar-only** UI — no Dock icon, no window clutter.
 - **Guided zero-choice model setup**: the required transcription model is downloaded automatically; alternative models stay in Settings.
-- **Autostart at login** via native macOS Login Items. The registered launch path is refreshed automatically on each start, so moving the app (e.g., after a reinstall into `/Applications`) doesn't break Launch-at-Login.
+- **Autostart at login** via a per-user LaunchAgent. The registered launch path is refreshed automatically on each start, so moving the app (e.g., after a reinstall into `/Applications`) doesn't break Launch-at-Login.
 
 ### Transcription models
 
-- **Parakeet Ultra (~630 MB)** is the Apple-Silicon default, running through FluidAudio, Core ML, and the Apple Neural Engine. It is moondream's post-training of NVIDIA Parakeet TDT v3 — same 25 languages and speed, fewer recognition errors (FLEURS WER German 4.13 % → 3.61 %, English 4.25 % → 3.55 %).
-- Seven optional Whisper presets range from **Tiny (78 MB)** to **Large v3 (3.1 GB)**, including **Large v3 Turbo** and a quantized **Large v3 Turbo Q5_0**.
+Models are grouped into tiers — **Recommended**, **Stable**, **Experimental**, and **Deprecated** — in the model picker and the language-model manager. Deprecated models name their successor.
+
+- **Parakeet** (Apple Silicon, via FluidAudio, Core ML, and the Apple Neural Engine):
+  - **Parakeet Ultra (~630 MB)** — the default and recommended model. It is moondream's post-training of NVIDIA Parakeet TDT v3 — same 25 languages and speed, fewer recognition errors (FLEURS WER German 4.13 % → 3.61 %, English 4.25 % → 3.55 %).
+  - **Parakeet Redux (~220 MB, macOS 15+)** and **Parakeet TDT v2** (English only) — experimental.
+  - Parakeet TDT v3 has been removed; installations that still used it switch to Ultra and can delete the old files from a one-time notice.
+- **Whisper** ([whisper.cpp](https://github.com/ggerganov/whisper.cpp), the default on Intel) — seven optional presets: **Whisper Tiny (78 MB)**, **Base (148 MB)**, **Small (488 MB)**, **Medium (1.5 GB)**, **Large v3 Turbo Q5_0 (574 MB)**, **Large v3 Turbo (1.6 GB)**, and **Large v3 (3.1 GB)**. Live transcription while recording is available with Whisper.
+- **Cloud transcription (opt-in)** — OpenAI *GPT Transcribe* and Mistral *Voxtral Small Transcribe 3*, plus the older OpenAI models *GPT-4o Transcribe*, *GPT-4o mini Transcribe*, and *Whisper (OpenAI API)*, which OpenAI shuts down on February 26, 2027. Audio is sent to the provider only while one of these models is selected; the API key is stored in the macOS Keychain.
 - Built-in **Language Models** sheet to download, list, and delete models on demand.
 - Per-session language override or fully automatic language detection.
 
@@ -74,7 +80,11 @@ Need permissions help, autostart setup, or uninstall steps? → [docs/INSTALL.md
 - **System model by default**: Apple Foundation Models provides on-device post-processing on supported Apple-Silicon Macs with Apple Intelligence; macOS manages it, so TorroWhisper does not present a separate download.
 - Optional **Gemma 4** models in Google's official quantization-aware-trained (QAT) Q4_0 builds — **E2B** (3.3 GB), **E4B** (5.2 GB, recommended) and **12B** (7.0 GB) — run on-device via [llama-cpp-2](https://crates.io/crates/llama-cpp-2) with Metal acceleration and are downloaded only from Settings.
 - **Custom GGUF models** — bring your own model from a local path or a download URL.
-- **Remote providers** — optional Ollama or LM Studio endpoints; per-Mode override lets a single Mode use a different backend than the global default.
+- **Local servers** — optional Ollama or LM Studio endpoints; models you already have there are reused instead of downloaded again.
+- **Cloud language models (opt-in)** — Anthropic, OpenAI, Mistral, DeepSeek, Grok (xAI), and Google Gemini, with API keys stored in the macOS Keychain.
+- **Per-Mode model choice** — a single Mode can use a different model than the global default.
+- **Processing steps** — each Mode runs an ordered pipeline: **dictionary** replacements, optional **auto-correct**, then the language-model pass. Steps can be switched on and off per Mode.
+- **Dictionary** — your own word replacements (e.g. "git hub" → "GitHub"), applied before any language model sees the text.
 
 ### Recording UX
 
@@ -92,7 +102,8 @@ Need permissions help, autostart setup, or uninstall steps? → [docs/INSTALL.md
 
 ### Privacy
 
-- Everything runs **locally by default** — transcription, post-processing, and settings all stay on-device. Remote providers are strictly opt-in.
+- Everything runs **locally by default** — transcription, post-processing, history, and settings all stay on-device.
+- **Cloud services are strictly opt-in**: audio leaves your Mac only while a cloud transcription model is selected, and transcript text only when a Mode uses a cloud language model. API keys live in the macOS Keychain, never in the settings file.
 
 ---
 
@@ -101,7 +112,7 @@ Need permissions help, autostart setup, or uninstall steps? → [docs/INSTALL.md
 <table>
   <tr>
     <td width="50%"><img src="docs/screenshots/recording.png" alt="Recording settings: microphone with automatic fallback, default language, Hold to dictate or Press to start or stop, output volume while recording, and the global hotkey"></td>
-    <td width="50%"><img src="docs/screenshots/language-models.png" alt="Language model settings: NVIDIA Parakeet TDT v3 for transcription with the default language, Apple Foundation Models for post-processing, and cloud API keys"></td>
+    <td width="50%"><img src="docs/screenshots/language-models.png" alt="Language model settings: the Parakeet transcription model with the default language, Apple Foundation Models for post-processing, and cloud API keys"></td>
   </tr>
   <tr>
     <td align="center"><b>Recording</b> — microphone, trigger mode, and hotkey</td>
@@ -121,15 +132,15 @@ Need permissions help, autostart setup, or uninstall steps? → [docs/INSTALL.md
 
 ## Run it locally (Developers)
 
-Prereqs: **Rust 1.88+**, **Swift 6 / Xcode 16+**, **Xcode Command Line Tools**, and **CMake** (`brew install cmake`).
+Prereqs: **current stable Rust** (edition 2024), **Xcode 26.x** (Swift 6, macOS 26 SDK), and **CMake** (`brew install cmake`). Details: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#prerequisites).
 
 ```bash
 git clone git@github.com:mahype/TorroWhisper.git
-cd torrowhisper
+cd TorroWhisper
 ./scripts/dev.sh
 ```
 
-`dev.sh` is the fast inner loop: it builds the Rust bridge (`cargo build -p torrowhisper-bridge`) and launches the Swift app via SwiftPM. No bundle, no signing — ideal for iterating.
+`dev.sh` is the fast inner loop: it builds the Rust bridge and the LLM helper (`cargo build -p torrowhisper-bridge -p torrowhisper-llm-helper`) and launches the Swift app via SwiftPM. No bundle, no signing — ideal for iterating.
 
 ### Build a real `.app` bundle
 
@@ -147,12 +158,14 @@ Full toolchain, debugging tips, and project walk-through: → [docs/DEVELOPMENT.
 ## Project layout
 
 ```
-torrowhisper/
+TorroWhisper/
 ├── apps/torrowhisper-macos/       # SwiftUI + AppKit menu bar app
 ├── crates/
 │   ├── torrowhisper-bridge/       # JSON-over-FFI static library (staticlib + rlib)
-│   └── torrowhisper-core/         # Shared Rust domain types (settings, presets, DTOs)
-├── scripts/                       # Dev, build, sign, DMG packaging
+│   ├── torrowhisper-core/         # Shared Rust domain types (settings, presets, DTOs)
+│   └── torrowhisper-llm-helper/   # Separate process for local LLMs (llama-cpp-2)
+├── scripts/                       # Dev, build, sign, DMG packaging, process tests
+├── tests/                         # Python tests for helper scripts (TTS testbench)
 └── docs/                          # Long-form documentation
 ```
 
@@ -169,16 +182,23 @@ How the Rust core, FFI bridge, and Swift UI fit together: → [docs/ARCHITECTURE
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Rust core ↔ FFI bridge ↔ Swift UI |
 | [RELEASING.md](docs/RELEASING.md) | Tagging, signing, notarization, publishing, Sparkle |
 | [CI.md](docs/CI.md) | GitHub Actions workflows, SwiftLint, CodeQL, cargo-deny |
+| [PLUGIN_API.md](docs/PLUGIN_API.md) | Plugin API contract (German) |
+| [ACCESSIBILITY-AUDIT.md](docs/ACCESSIBILITY-AUDIT.md) | WCAG 2.1 code audit from June 2026 (German) |
+| [AUDIO-LATENCY-DIAGNOSTICS.md](docs/AUDIO-LATENCY-DIAGNOSTICS.md) | Reading the audio timing diagnostics in the log |
+| [WHISPER-PERFORMANCE.md](docs/WHISPER-PERFORMANCE.md) | Whisper CPU/Metal benchmarks and default-setting rationale |
+| [TTS_TESTBENCH.md](docs/TTS_TESTBENCH.md) | *Archive:* local TTS experiment from the chat-plugin era |
+| [docs/superpowers/](docs/superpowers/) | *Archive:* historical planning documents (Sparkle auto-updates) |
 | [CHANGELOG.md](CHANGELOG.md) | Release-by-release summary of changes |
+| [ROADMAP.md](ROADMAP.md) | What is done, in progress, and planned (German) |
+| [AGENTS.md](AGENTS.md) | Rules for contributors and AI agents: workflow, branches, commits, PRs, design (German) |
 
 ---
 
 ## Roadmap
 
-- [ ] Native UI shells for Windows and Linux on top of the existing Rust bridge
-- [ ] Optional cloud transcription providers
+- [ ] Desktop UI for Windows and Linux on top of the existing Rust bridge — in planning ([#99](https://github.com/mahype/TorroWhisper/issues/99))
 
-Larger feature ideas under discussion — chat / voice-assistant mode, custom dictionary, adaptive learning from manual corrections, auto-correct toggle — are tracked in [ROADMAP.md](ROADMAP.md).
+Everything else — what is done, in progress, next, and experimental — is tracked in [ROADMAP.md](ROADMAP.md) (German).
 
 ---
 

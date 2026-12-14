@@ -1,7 +1,13 @@
 # Local TTS Testbench
 
+> **Status: archive.** An experiment from the time of the chat plugin. Text-to-speech
+> was removed from the app in v0.5.0
+> ([#34](https://github.com/mahype/TorroWhisper/issues/34)). The script is kept
+> for a possible future speech output
+> ([#28](https://github.com/mahype/TorroWhisper/issues/28)).
+
 `scripts/tts_testbench.py` generates comparable German WAV samples for local TTS
-engines without changing the chat UI. It is intended for quick A/B listening
+engines without touching the app. It is intended for quick A/B listening
 before deciding whether a provider belongs in the app.
 
 The controller has no repo-level Python dependencies. XTTS-v2, MMS-DE, and Bark

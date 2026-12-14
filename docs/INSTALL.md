@@ -20,6 +20,19 @@ out of onboarding. You can add or switch them later under **Settings → Languag
 Models**. Apple Foundation Models, when supported, are supplied by macOS and do
 not need a separate TorroWhisper download.
 
+**Optional cloud services.** By default everything runs on your Mac. If you
+want, you can store an API key under **Settings → Language models → Cloud
+models & API keys** and pick a cloud model:
+
+- **Cloud transcription** (OpenAI *GPT Transcribe*, Mistral *Voxtral Small
+  Transcribe 3*, and the older OpenAI models) — your audio leaves the Mac
+  **only while such a model is selected** as the transcription model.
+- **Cloud language models** for post-processing (Anthropic, OpenAI, Mistral,
+  DeepSeek, Grok, Gemini) — the transcript text is sent only when a Mode uses
+  such a model.
+
+API keys are stored in the macOS Keychain, not in the settings file.
+
 TorroWhisper runs as a **menu bar app**. Look for its icon in the top-right of your screen — there is no Dock icon.
 
 ### Permissions
@@ -36,29 +49,44 @@ If you deny a permission by accident, quit TorroWhisper, flip the toggle in Syst
 
 ### Start at login (autostart)
 
-You have two equivalent ways to enable this:
+Open Settings → *Start & behavior* and switch on **Launch at login**. TorroWhisper
+then registers a per-user LaunchAgent (`~/Library/LaunchAgents/TorroWhisper.plist`)
+and launches hidden (menu bar only) on every sign-in. Switch the toggle off to
+remove it again.
 
-- **In the app:** open Settings → *Startup* and choose **Launch at login**. The app registers itself as a macOS Login Item and launches hidden (menu bar only) on every sign-in.
-- **In System Settings:** open System Settings → General → Login Items → toggle **TorroWhisper** under *Open at Login*.
-
-To disable autostart, flip either switch back off. You can also choose **Ask on first launch** in Settings to have TorroWhisper show the prompt the next time you start it manually.
-
-> **Note:** Autostart only works when TorroWhisper is installed in `/Applications` or `~/Applications`. If you run it from a different folder (e.g., your Downloads), move the app first. If you move the app to a new location later (for example after a reinstall), the registered launch path is refreshed automatically on the next start — you don't need to re-toggle the Login Item.
+> **Note:** If you move the app to a new location later (for example after a
+> reinstall), the registered launch path is refreshed automatically on the next
+> start — you don't need to re-toggle the setting. Recent macOS versions list
+> such background items under System Settings → General → Login Items.
 
 ### Update
 
-Download the new DMG and drag the updated app over the old one. Your settings (in `~/Library/Application Support/torrowhisper/`) are preserved.
+TorroWhisper updates itself via [Sparkle](https://sparkle-project.org). It checks
+for new releases in the background (once a day by default); with the shipped
+defaults it downloads and installs updates automatically (Sparkle's automatic
+update mode). Under Settings → *Updates* you
+can run *Check Now* or turn off automatic checks; *Check for Updates…* is also in
+the menu bar menu. Updates are signed (Ed25519) and verified before installation.
+
+You can also download the new DMG and drag the updated app over the old one.
+Your settings (in `~/Library/Application Support/com.gettorro.TorroWhisper/`)
+are preserved either way.
 
 ### Uninstall
 
 1. Quit TorroWhisper (menu bar icon → *Quit*).
-2. In Settings → *Startup*, switch to **Manual launch** to unregister the Login Item. (Alternatively, remove it under System Settings → General → Login Items.)
+2. In Settings → *Start & behavior*, switch off **Launch at login** to remove the LaunchAgent (or delete `~/Library/LaunchAgents/TorroWhisper.plist`).
 3. Move **TorroWhisper.app** from Applications to the Trash.
 4. Optional — remove user data:
    ```bash
-   rm -rf ~/Library/Application\ Support/torrowhisper
-   rm -rf ~/Library/Caches/torrowhisper
+   rm -rf ~/Library/Application\ Support/com.gettorro.TorroWhisper   # settings, history, models
+   rm -rf ~/Library/Application\ Support/torrowhisper                # instance lock
+   rm -rf ~/Library/Logs/TorroWhisper                                # log files
    ```
+   Parakeet models are cached by FluidAudio under
+   `~/Library/Application Support/FluidAudio/Models/` — remove the `parakeet-*`
+   folders there if no other app uses them. Cloud API keys can be removed in the
+   app before uninstalling or with the Keychain Access app.
 5. Optional — revoke permissions under System Settings → Privacy & Security.
 
 ### Troubleshooting
@@ -73,17 +101,20 @@ Most often a missing **Input Monitoring** permission. Open System Settings → P
 That's the **Accessibility** permission — the app needs it to simulate the paste shortcut. Same location in System Settings.
 
 **App didn't start after login even though autostart is on.**
-Check that TorroWhisper is in `/Applications` or `~/Applications`. macOS's `SMAppService` API refuses to register Login Items for apps outside those locations.
+Check that `~/Library/LaunchAgents/TorroWhisper.plist` exists and points at the
+app you actually use (`…/TorroWhisper.app/Contents/MacOS/TorroWhisper`). Starting
+the app once rewrites a stale path; switching *Launch at login* off and on again
+re-creates the entry. Also check that TorroWhisper is allowed under System
+Settings → General → Login Items.
 
 **Recording fails with "Input device not found" after switching between workstations.**
 TorroWhisper now falls back to the next-best mic from your selection history when the configured device disappears, and to the system default if no preferred mic is plugged in. If you've never picked the desired mic explicitly, open Settings → Recording and select it once so it becomes part of the preference history.
 
 ---
 
-## Windows
+## Windows and Linux
 
-Coming soon. The Rust bridge already compiles on Windows; a native UI shell is on the roadmap.
-
-## Linux
-
-Coming soon. Same story as Windows — the core is ready, the UI is the gating piece.
+Not available yet. A desktop UI for Windows and Linux is in planning — see
+[#99](https://github.com/mahype/TorroWhisper/issues/99). The Rust core and
+bridge already contain the platform-specific code paths; the UI is the gating
+piece.

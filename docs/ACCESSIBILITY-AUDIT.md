@@ -1,5 +1,10 @@
 # WCAG 2.1 Accessibility Audit — TorroWhisper (macOS)
 
+> **Stand 10.06.2026.** Seitdem hat sich die UI weiterentwickelt, u. a. mit der
+> zugänglichen Aufnahme-Bubble (*Large view*, *High contrast*, v0.4.0). Vor einer
+> Umsetzung die Befunde gegen den aktuellen Code prüfen, siehe
+> [#10](https://github.com/mahype/TorroWhisper/issues/10).
+
 **Datum:** 2026-06-10 · **Basis:** Code-Audit aller SwiftUI/AppKit-UI-Dateien.
 **Hinweis:** WCAG 2.1 gilt formal für Web-Inhalte. Für native Software gilt
 [WCAG2ICT](https://www.w3.org/TR/wcag2ict/) — dieselben Erfolgskriterien, übertragen auf

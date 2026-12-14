@@ -2,7 +2,71 @@
 
 Regeln für KI-Agenten (und Menschen) in diesem Repository. Ergänzt
 [`CLAUDE.md`](CLAUDE.md) — dort stehen die Regeln für das Schreiben von Issues,
-hier die für Design und Marke sowie für das Arbeiten mit Testinstanzen.
+hier die für Arbeitsablauf, Branches, Commits und Pull Requests, für das
+Arbeiten mit Testinstanzen sowie für Design und Marke.
+
+---
+
+## Arbeitsablauf, Branches, Commits, PRs
+
+### Arbeitsablauf
+
+Idee → Konzept bzw. Doku → GitHub-Issue (KI-optimiert nach
+[`CLAUDE.md`](CLAUDE.md)) → pro Issue ein eigener Branch (bzw. ein eigener
+Agent-Thread) → Pull Request mit Review-Guide → Freigabe und Merge
+**ausschließlich durch den Maintainer**.
+
+Welche Arbeiten anstehen und wie sie priorisiert sind, steht in
+[`ROADMAP.md`](ROADMAP.md); maßgeblich ist der Stand der GitHub-Issues.
+
+### Branches
+
+- Immer ab dem aktuellen `origin/main` abzweigen.
+- Schema: `<typ>/<issue-nr>-<kurzbeschreibung>`, nur Kleinbuchstaben, Wörter mit
+  Bindestrichen. Beispiele: `feature/100-sprachchats-stummschalten`,
+  `fix/95-large-v3-final-pass`, `docs/107-roadmap-doku`. Ohne Issue (nur bei
+  Kleinigkeiten): `chore/<kurzbeschreibung>`.
+- Typen: `feature`, `fix`, `docs`, `chore`, `refactor`, `test`.
+
+### Commits
+
+- [Conventional Commits](https://www.conventionalcommits.org/):
+  `<type>(<scope>): <beschreibung>`.
+- Typen: `feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `build`, `ci`.
+- Scope ist der betroffene Bereich, z. B. `cloud`, `models`, `recording`, `ui`,
+  `ci`, `deps`. Beispiele aus der Historie: `feat(cloud): …`,
+  `chore(models): …`, `feat(recording): …`, `fix(ci): …`.
+
+### Pull Requests
+
+- Titel im Conventional-Commit-Format.
+- Beschreibung enthält:
+  - `Closes #<nr>` (erledigt das Issue) bzw. `Refs #<nr>` (Teilschritt),
+  - eine kurze Zusammenfassung der Änderung,
+  - einen **Review-Guide**: was in welcher Reihenfolge prüfen, wie manuell
+    testen, welche Risiken es gibt,
+  - den Test- und CI-Status.
+- Nutzersichtbare Änderungen bekommen einen Eintrag im
+  [`CHANGELOG.md`](CHANGELOG.md) unter `[Unreleased]`.
+
+### Was Agenten nicht dürfen
+
+Ohne ausdrückliche Freigabe des Maintainers gilt für KI-Agenten:
+
+- nie direkt auf `main` pushen,
+- nie selbst mergen,
+- keine PRs approven,
+- keine Issues schließen,
+- keine Releases oder Tags erstellen,
+- keine Kommentare an Dritte (externe Beitragende) schreiben.
+
+### Öffentliches Repo
+
+`mahype/TorroWhisper` ist öffentlich. Deshalb gehören **keine internen Infos**
+in Code, Doku, Commits, Issues oder PR-Texte: keine lokalen Pfade von
+Entwicklerrechnern, keine Rechner- oder Bot-Namen, keine Kunden- oder
+Kontodaten, keine Secrets. Verweise auf das private Design-Repo
+`mahype/torro-design` sind erlaubt (siehe unten).
 
 ---
 
@@ -27,8 +91,11 @@ Hotkey und Settings — nie gleichzeitig laufen lassen.
 
 **2. Verhindern, dass die Testinstanz nach einem Neustart automatisch von
 macOS gestartet wird.** Die App registriert Autostart über einen LaunchAgent
-in `~/Library/LaunchAgents/TorroWhisper.plist` (Rust-Crate `auto_launch`,
-`crates/torrowhisper-bridge/src/autostart.rs`). Der Eintrag wird mit
+in `~/Library/LaunchAgents/TorroWhisper.plist` (Rust-Crate `auto-launch`,
+`crates/torrowhisper-bridge/src/autostart.rs`) — das gilt für die installierte
+App genauso wie für die Testinstanz; einen getrennten Mechanismus (etwa
+`SMAppService`) gibt es nicht (siehe
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#autostart)). Der Eintrag wird mit
 `env::current_exe()` gebaut. Ist in den (geteilten) Settings „Bei Anmeldung
 starten" aktiv, schreibt **jede gestartete Instanz beim Start die plist auf
 ihren eigenen Pfad um** — die Testinstanz kapert damit den Autostart und zeigt

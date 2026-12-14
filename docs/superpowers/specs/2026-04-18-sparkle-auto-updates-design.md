@@ -1,5 +1,10 @@
 # Sparkle Auto-Updates — Design
 
+> **Status: implemented** (Sparkle auto-updates, shipped in v0.2.0). This is a
+> historical planning document and is not kept up to date; see
+> [ARCHITECTURE.md](../../ARCHITECTURE.md#auto-updates-sparkle) and
+> [RELEASING.md](../../RELEASING.md) for the current state.
+
 **Status:** Approved — ready for implementation plan
 **Owner:** Sven Wagener
 **Date:** 2026-04-18

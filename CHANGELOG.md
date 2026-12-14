@@ -18,6 +18,9 @@ All notable changes to TorroWhisper are documented here. The format is based on 
 ### Fixed
 - **Whisper short names match the model** — the short names of the Whisper presets named the wrong model: Whisper Base was called "Small", Whisper Small "Medium" and Whisper Medium "Large". They now match the full names: Tiny, Base, Small, Medium, Large v3 Turbo Q5_0, Large v3 Turbo and Large v3 (for example in the model status and the benchmark).
 
+### Documentation
+- **Roadmap rewritten, docs updated to the current state** (#107) — `ROADMAP.md` now lists what is done up to v0.12.2, what is in progress, next, and experimental, each with its issue or pull request. README, `AGENTS.md`, `CLAUDE.md`, and the files under `docs/` describe the current models (Parakeet tiers, Whisper presets, opt-in cloud transcription and cloud language models), the post-processing pipeline, the real CI steps and toolchain (Xcode 26.5), the LaunchAgent-based autostart, and the data locations. `AGENTS.md` gains rules for workflow, branches, commits, and pull requests.
+
 ## [0.12.2] — 2026-11-09
 
 ### Added
