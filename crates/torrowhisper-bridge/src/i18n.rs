@@ -138,6 +138,21 @@ fn split_template(template: &str) -> Vec<&str> {
 fn static_de(en: &str) -> Option<&'static str> {
     Some(match en {
         // Cloud transcription
+        // Voice chat mute setup (#106)
+        "Voice chat test finished." => "Test beendet.",
+        "Voice chat device muted for the test." => "Sprachchat-Gerät für den Test stummgeschaltet.",
+        "Voice chat device is already muted." => "Das Sprachchat-Gerät ist bereits stumm.",
+        "Voice chat device not found." => "Sprachchat-Gerät nicht gefunden.",
+        "This is your dictation microphone — TorroWhisper would mute itself." => {
+            "Das ist dein Diktier-Mikrofon – dann würde TorroWhisper sich selbst stummschalten."
+        }
+        "This device does not support muting." => "Dieses Gerät unterstützt kein Stummschalten.",
+        "Voice chat device could not be muted." => {
+            "Sprachchat-Gerät konnte nicht stummgeschaltet werden."
+        }
+        "Muting voice chats is only available on macOS." => {
+            "Stummschalten von Sprachchats gibt es nur unter macOS."
+        }
         "No cloud transcription model is selected." => {
             "Kein Cloud-Transkriptionsmodell ausgewählt."
         }
@@ -385,6 +400,23 @@ const TEMPLATES_DE: &[(&str, &str)] = &[
     (
         "Microphone '{0}' unavailable — using '{1}'.",
         "Mikrofon '{0}' nicht verfügbar — verwende '{1}'.",
+    ),
+    // Voice chat mute (#106)
+    (
+        "Voice chat device '{0}' not found — not muted.",
+        "Sprachchat-Gerät „{0}“ nicht gefunden – nicht stummgeschaltet.",
+    ),
+    (
+        "Voice chat device '{0}' is your dictation microphone — not muted.",
+        "Sprachchat-Gerät „{0}“ ist dein Diktier-Mikrofon – nicht stummgeschaltet.",
+    ),
+    (
+        "Voice chat device '{0}' cannot be muted.",
+        "Sprachchat-Gerät „{0}“ unterstützt kein Stummschalten.",
+    ),
+    (
+        "Voice chat device '{0}' could not be muted.",
+        "Sprachchat-Gerät „{0}“ konnte nicht stummgeschaltet werden.",
     ),
     (
         "Mic switch failed: {0}. Recording stopped — please restart.",
@@ -727,6 +759,24 @@ mod tests {
         assert_eq!(
             translate(Lang::De, "Model download failed: connection reset"),
             "Modell-Download fehlgeschlagen: connection reset"
+        );
+    }
+
+    #[test]
+    fn voice_chat_mute_notices_are_translated() {
+        assert_eq!(
+            translate(
+                Lang::De,
+                "Voice chat device 'BlackHole 2ch' not found — not muted."
+            ),
+            "Sprachchat-Gerät „BlackHole 2ch“ nicht gefunden – nicht stummgeschaltet."
+        );
+        assert_eq!(
+            translate(
+                Lang::De,
+                "This is your dictation microphone — TorroWhisper would mute itself."
+            ),
+            "Das ist dein Diktier-Mikrofon – dann würde TorroWhisper sich selbst stummschalten."
         );
     }
 }
