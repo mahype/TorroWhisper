@@ -351,28 +351,35 @@ struct TorroChip: View {
     var kind: Kind
 
     var body: some View {
-        Text(text)
-            .font(font)
-            .monospacedDigit()
-            .foregroundStyle(foreground)
-            .padding(.vertical, 2)
-            .padding(.horizontal, 7)
-            .background(background, in: Capsule())
+        switch kind {
+        case .exception:
+            // Like `TorroStatusChip`: the word in `.primary`, the orange only
+            // in the dot (docs/DESIGN.md §2, #118).
+            TorroStatusChip(text: text, color: .orange, fillOpacity: 0.16)
+        case .counter, .new, .neutral:
+            Text(text)
+                .font(font)
+                .monospacedDigit()
+                .foregroundStyle(foreground)
+                .padding(.vertical, 2)
+                .padding(.horizontal, 7)
+                .background(background, in: Capsule())
+        }
     }
 
     private var font: Font {
         switch kind {
         case .counter: return .caption.weight(.semibold)
         case .new: return .caption2.weight(.bold)
-        case .exception, .neutral: return .caption2.weight(.semibold)
+        case .exception, .neutral: return .system(size: 11, weight: .semibold)
         }
     }
 
     private var foreground: Color {
         switch kind {
         case .counter, .new: return .white
-        case .exception: return .orange
-        case .neutral: return .secondary
+        // Text never carries the state's color (docs/DESIGN.md §2).
+        case .exception, .neutral: return .primary
         }
     }
 
@@ -389,17 +396,32 @@ struct TorroChip: View {
 /// A status capsule tinted by a semantic system color (green/orange/red/gray),
 /// used for at-a-glance verdicts. The color is a system status color, never
 /// brand red (AGENTS.md).
+///
+/// The word carries the meaning and stays `.primary` (11 pt semibold); the
+/// color sits only in the 7 pt dot in front of it and in the faint fill
+/// (docs/DESIGN.md §2, #118). Colored text on the tinted capsule reached only
+/// 2–4 : 1; `.primary` reaches 11–14 : 1 light and 6.6–10.7 : 1 dark.
 struct TorroStatusChip: View {
+    static let dotDiameter: CGFloat = 7
+
     var text: String
     var color: Color
+    var fillOpacity: Double = 0.14
 
     var body: some View {
-        Text(text)
-            .font(.caption.weight(.semibold))
-            .padding(.vertical, 3)
-            .padding(.horizontal, 7)
-            .background(color.opacity(0.14), in: Capsule())
-            .foregroundStyle(color)
+        HStack(spacing: 5) {
+            Circle()
+                .fill(color)
+                .frame(width: Self.dotDiameter, height: Self.dotDiameter)
+                .accessibilityHidden(true)
+            Text(text)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.primary)
+        }
+        .padding(.vertical, 3)
+        .padding(.horizontal, 8)
+        .background(color.opacity(fillOpacity), in: Capsule())
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -448,7 +470,7 @@ struct TorroSheetFrame<Content: View, Footer: View>: View {
                     if let subtitle {
                         subtitle
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.smallText)
                     }
                 }
                 Spacer(minLength: 0)
@@ -467,7 +489,7 @@ struct TorroSheetFrame<Content: View, Footer: View>: View {
                     Label {
                         Text(errorText)
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.smallText)
                             .lineLimit(2)
                     } icon: {
                         Image(systemName: "exclamationmark.triangle.fill")

@@ -27,7 +27,7 @@ struct UpdatesSettingsView: View {
                     }
                 }
                 .font(.callout)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.smallText)
             }
         } header: {
             Text("Automatic updates", bundle: .module)
@@ -37,11 +37,11 @@ struct UpdatesSettingsView: View {
             if updaterController.isAvailable {
                 Text("TorroWhisper checks for new versions at launch and then every 24 hours. Updates download in the background and install the next time you restart.", bundle: .module)
                     .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.smallText)
             } else {
                 Text("Updates are only available in the installed .app (dev build).", bundle: .module)
                     .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.smallText)
             }
         }
     }

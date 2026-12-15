@@ -91,12 +91,12 @@ struct ModeListTile: View {
                                 .lineLimit(1)
                             if isActive {
                                 Text("Active", bundle: .module)
-                                    .font(.caption).foregroundStyle(.secondary)
+                                    .font(.caption).foregroundStyle(.smallText)
                             }
                         }
                         Text(summary)
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.smallText)
                             .lineLimit(2)
                             .help(summary)
                     }
@@ -151,7 +151,7 @@ struct PostProcessingOffTile: View {
                         .foregroundStyle(.primary)
                     Text("Transcription is used as-is.", bundle: .module)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.smallText)
                         .lineLimit(1)
                 }
 
@@ -190,7 +190,7 @@ struct ModelPresetTile: View {
                         .foregroundStyle(.primary)
                     Text(preset.description(locale: locale))
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.smallText)
                         .lineLimit(1)
                 }
 
@@ -198,7 +198,7 @@ struct ModelPresetTile: View {
 
                 Text("\(L("approx.", locale: locale)) \(preset.downloadSizeText)")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.smallText)
                     .monospacedDigit()
             }
             .contentShape(Rectangle())
@@ -290,14 +290,14 @@ struct HistoryEntryRow: View {
                 HStack(spacing: 6) {
                     Text(formattedTimestamp)
                         .font(.caption.weight(.medium))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.smallText)
                     if !entry.modeName.isEmpty {
                         Text("·")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.smallText)
                         Text(entry.modeName)
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.smallText)
                     }
                     if entry.wasCancelled {
                         TorroChip(text: L("Cancelled", locale: locale), kind: .exception)
@@ -394,7 +394,7 @@ struct DiagnosticStatusRow: View {
                 if !needsAction {
                     Text(L(item.problem, locale: locale))
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.smallText)
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }
@@ -426,7 +426,7 @@ struct DiagnosticStatusRow: View {
                 .multilineTextAlignment(.leading)
             Text(L(item.recommendation, locale: locale))
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.smallText)
                 .fixedSize(horizontal: false, vertical: true)
                 .multilineTextAlignment(.leading)
 
@@ -469,7 +469,7 @@ struct StepRail: View {
                         .foregroundStyle(.primary)
                     Text("Setup", bundle: .module)
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.smallText)
                         .textCase(.uppercase)
                 }
             }
@@ -492,14 +492,14 @@ struct StepRail: View {
                         } else {
                             Text("\(index + 1)")
                                 .font(.caption.weight(.bold).monospacedDigit())
-                                .foregroundStyle(index == currentStep ? Color.white : Color.secondary)
+                                .foregroundStyle(index == currentStep ? AnyShapeStyle(Color.white) : AnyShapeStyle(.smallText))
                         }
                     }
 
                     Text(title)
                         .font(.subheadline)
                         .fontWeight(index == currentStep ? .semibold : .regular)
-                        .foregroundStyle(index == currentStep ? Color.primary : Color.secondary)
+                        .foregroundStyle(index == currentStep ? AnyShapeStyle(.primary) : AnyShapeStyle(.smallText))
 
                     Spacer()
                 }

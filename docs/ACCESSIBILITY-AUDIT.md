@@ -5,11 +5,12 @@
 > Umsetzung die Befunde gegen den aktuellen Code prüfen, siehe
 > [#10](https://github.com/mahype/TorroWhisper/issues/10).
 >
-> **Teil A (Labels und Ansagen, [#115](https://github.com/mahype/TorroWhisper/issues/115))
-> und Teil B (Bewegung reduzieren und Größenstufen,
-> [#117](https://github.com/mahype/TorroWhisper/issues/117)) sind umgesetzt.**
-> Erledigte Punkte sind unten mit ✅ markiert; was davon noch offen ist
-> (Teile C und D), steht jeweils dabei. Die Design-Regeln dazu stehen in
+> **Teil A (Labels und Ansagen, [#115](https://github.com/mahype/TorroWhisper/issues/115)),
+> Teil B (Bewegung reduzieren und Größenstufen,
+> [#117](https://github.com/mahype/TorroWhisper/issues/117)) und Teil C
+> (Kontraste, [#118](https://github.com/mahype/TorroWhisper/issues/118)) sind
+> umgesetzt.** Erledigte Punkte sind unten mit ✅ markiert; was davon noch
+> offen ist (Teil D und Reste), steht jeweils dabei. Die Design-Regeln dazu stehen in
 > [`docs/DESIGN.md`](DESIGN.md).
 
 **Datum:** 2026-06-10 · **Basis:** Code-Audit aller SwiftUI/AppKit-UI-Dateien.
@@ -75,6 +76,8 @@ Accessibility Inspector, „Reduce Motion" und „Increase Contrast".
 - **Fix:** Status-Indikatoren `.accessibilityLabel` mit Klartext geben oder als `accessibilityElement(children: .combine)` mit dem Text koppeln.
 
 ### 6. Kontrast-Probleme (hartkodierte/getönte Farben)
+> **Größtenteils erledigt (#118):** Status- und Ausnahme-Chips („Aktiv“, Diagnose-Status, „Abgebrochen“) zeigen das Wort in `.primary` (11 pt semibold), die Farbe nur noch im 7-pt-Punkt davor. Kleine Texte nutzen app-weit statt `.secondary` und `.tertiary` den Stil `.smallText` (`Color.primary` 0,7, auf dem Material der Blase 0,85 hell / 0,95 dunkel, siehe `docs/DESIGN.md` §2). „Höre zu …“ steht in Weiß 0,7 statt 0,35, „Schlüssel gespeichert“ hat ein grünes Häkchen und 11 pt, der Text ist nicht mehr grün. Alle Werte sind mit der WCAG-Formel berechnet (≥ 4,5 : 1), die Messung im Accessibility Inspector steht noch aus. Offen: farbige Texte, die nicht in #118 standen – orange Hinweise in `LanguageModelsManagerSheet` (fehlender Schlüssel, beschädigtes Modell) und `HotkeyRecorderField`, rote Fehlertexte in `LanguageModelsManagerSheet`, `OnboardingView`, `SettingsView` und `HotkeyRecorderField`. Die AccentColor-Badges und das blasse Papierkorb-Symbol aus dem Befund gibt es im aktuellen Code nicht mehr.
+
 - `LanguageModelsManagerSheet.swift:252,347,442`: AccentColor-Text auf `accentColor.opacity(0.14)`-Badge — bei hellen Akzentfarben unter 4.5:1.
 - `AppUIComponents.swift:401`: Orange Text auf `orange.opacity(0.18)` („Cancelled"-Badge) — fällt voraussichtlich durch.
 - `AppUIComponents.swift:115`: Trash-Icon disabled mit `secondary.opacity(0.35)` — sehr schwach.

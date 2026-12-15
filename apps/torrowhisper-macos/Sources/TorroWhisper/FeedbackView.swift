@@ -11,7 +11,7 @@ struct FeedbackView: View {
                         .font(.headline)
                     Text("Thanks for helping make TorroWhisper better. Pick a channel:", bundle: .module)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.smallText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
@@ -58,7 +58,7 @@ struct FeedbackChannelTile: View {
                     .foregroundStyle(.primary)
                 Text(subtitle)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.smallText)
                     .fixedSize(horizontal: false, vertical: true)
             }
 

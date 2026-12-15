@@ -18,7 +18,6 @@ struct SettingsView: View {
     @State private var modePendingDeletion: ProcessingMode?
     @State private var diagnosticsLogConfirmation: String?
     @Environment(\.locale) private var locale
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
@@ -42,7 +41,7 @@ struct SettingsView: View {
                     TorroWordmark(product: "WHISPER", capHeight: 11, style: .still)
                     Text(verbatim: "\(L("Version", locale: locale)) \(appVersionString)")
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.smallText)
                         .monospacedDigit()
                 }
                 .frame(maxWidth: .infinity)
@@ -72,7 +71,7 @@ struct SettingsView: View {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text("Post-processing", bundle: .module).font(.title2.bold())
                                     Text("Choose how your dictation is refined.", bundle: .module)
-                                        .font(.callout).foregroundStyle(.secondary)
+                                        .font(.callout).foregroundStyle(.smallText)
                                 }
                                 Spacer()
                                 Button {
@@ -271,7 +270,7 @@ struct SettingsView: View {
         } footer: {
             Text("Applies app-wide — the same setting as under “Language models”.", bundle: .module)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.smallText)
                 .fixedSize(horizontal: false, vertical: true)
         }
 
@@ -304,7 +303,7 @@ struct SettingsView: View {
 
                     Text(recordingOutputVolumeLabel)
                         .monospacedDigit()
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.smallText)
                         .frame(width: 92, alignment: .trailing)
                 }
             } label: {
@@ -315,7 +314,7 @@ struct SettingsView: View {
         } footer: {
             Text("During a recording, TorroWhisper sets the system output to this percentage of its previous volume and restores it afterwards. 0% mutes it. Some output devices do not support software volume control.", bundle: .module)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.smallText)
                 .fixedSize(horizontal: false, vertical: true)
         }
 
@@ -357,7 +356,7 @@ struct SettingsView: View {
         } footer: {
             Text("If no text field is focused, the text is copied to the clipboard instead of being inserted. With \"Always keep text in the clipboard\", every dictation stays in the clipboard, also after it was inserted.", bundle: .module)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.smallText)
                 .fixedSize(horizontal: false, vertical: true)
         }
 
@@ -375,7 +374,7 @@ struct SettingsView: View {
             if model.settings.transcriptionBackend == .parakeet {
                 Text("Live text is available with Whisper. Parakeet uses the recording waveform and performs the optimized final transcription after you stop speaking.", bundle: .module)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.smallText)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
@@ -388,7 +387,7 @@ struct SettingsView: View {
                     bundle: .module
                 )
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.smallText)
             }
 
             // Style and color only affect the waveform mode.
@@ -430,8 +429,8 @@ struct SettingsView: View {
                 bundle: .module
             )
             .font(.system(size: 11))
-            // Small help text: primary 0.6 / 0.7 (docs/DESIGN.md §2).
-            .foregroundStyle(Color.primary.opacity(colorScheme == .dark ? 0.7 : 0.6))
+            // Small help text (docs/DESIGN.md §2, SmallTextStyle).
+            .foregroundStyle(.smallText)
             .fixedSize(horizontal: false, vertical: true)
 
             Toggle(isOn: model.binding(for: \.highContrastRecordingIndicator)) {
@@ -504,7 +503,7 @@ struct SettingsView: View {
             if model.settings.dictionary.isEmpty {
                 Text("No entries yet. Add a word that Whisper transcribes incorrectly and the replacement that should be used instead.", bundle: .module)
                     .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.smallText)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 ForEach(model.settings.dictionary) { entry in
@@ -532,7 +531,7 @@ struct SettingsView: View {
         } footer: {
             Text("Replacements run on the raw transcript before any post-processing. Each replacement can be applied case-sensitively or only to whole words.", bundle: .module)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.smallText)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -552,7 +551,7 @@ struct SettingsView: View {
                     Text("Maximum history entries", bundle: .module)
                     Spacer()
                     Text("\(model.settings.historyMaxEntries)")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.smallText)
                         .monospacedDigit()
                 }
             }
@@ -561,7 +560,7 @@ struct SettingsView: View {
         } footer: {
             Text("History records the final transcript of each dictation, including ones cancelled with Escape. When the cap is reached, the oldest entry is dropped.", bundle: .module)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.smallText)
                 .fixedSize(horizontal: false, vertical: true)
         }
 
@@ -576,7 +575,7 @@ struct SettingsView: View {
                 Text(model.settings.saveDirectory.isEmpty
                      ? L("No folder selected", locale: locale)
                      : model.settings.saveDirectory)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.smallText)
                     .lineLimit(1)
                     .truncationMode(.middle)
             } label: {
@@ -600,7 +599,7 @@ struct SettingsView: View {
         } footer: {
             Text("Saves each completed dictation into the chosen folder: the recording as MP3 and/or the transcript as a .txt, with matching timestamped names. A folder must be selected; cancelled dictations are not saved.", bundle: .module)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.smallText)
                 .fixedSize(horizontal: false, vertical: true)
         }
 
@@ -608,7 +607,7 @@ struct SettingsView: View {
             if model.history.isEmpty {
                 Text("No history yet.", bundle: .module)
                     .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.smallText)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 ForEach(model.history) { entry in
@@ -658,7 +657,7 @@ struct SettingsView: View {
             if model.settings.transcriptionBackend == .cloud {
                 Text("Audio is sent to the cloud provider for transcription. Nothing falls back to local transcription when a request fails.", bundle: .module)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.smallText)
             }
 
             if let preparing = model.parakeetStatus.preparingModel,
@@ -673,7 +672,7 @@ struct SettingsView: View {
                         )
                     )
                     .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.smallText)
                 }
             }
 
@@ -689,7 +688,7 @@ struct SettingsView: View {
                         Text("Parakeet TDT v3 was removed", bundle: .module)
                         Text(String(format: L("Parakeet Ultra replaces it. The old model still takes up about %@ on your Mac.", locale: locale), size))
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.smallText)
                     }
                 }
             }
@@ -722,7 +721,7 @@ struct SettingsView: View {
                 bundle: .module
             )
             .font(.caption)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.smallText)
             .fixedSize(horizontal: false, vertical: true)
         }
 
@@ -760,7 +759,7 @@ struct SettingsView: View {
         } footer: {
             Text("Cloud models need an API key, stored in your macOS Keychain.", bundle: .module)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.smallText)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -791,7 +790,7 @@ struct SettingsView: View {
                 Text("Changes take effect after restarting TorroWhisper.", bundle: .module)
             }
             .font(.caption)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.smallText)
         }
 
         Section {
@@ -818,7 +817,7 @@ struct SettingsView: View {
                         String(format: L("%d milliseconds", locale: locale), Int(model.settings.vadSilenceMs))
                     )
                     Text("\(model.settings.vadSilenceMs) ms")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.smallText)
                         .monospacedDigit()
                         .frame(width: 70, alignment: .trailing)
                 }
@@ -835,7 +834,7 @@ struct SettingsView: View {
         Section {
             Text(L(model.diagnostics.summary, locale: locale))
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.smallText)
 
             HStack(spacing: 10) {
                 Button {
@@ -875,7 +874,7 @@ struct SettingsView: View {
         Section {
             Text("TorroWhisper writes events and errors to a log file. Attach it when reporting problems.", bundle: .module)
                 .font(.callout)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.smallText)
 
             Button {
                 revealLogFileInFinder()
@@ -896,7 +895,7 @@ struct SettingsView: View {
                 if let confirmation = diagnosticsLogConfirmation {
                     Text(confirmation)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.smallText)
                 }
             }
         } header: {
@@ -911,7 +910,7 @@ struct SettingsView: View {
             if model.lastTiming.revision == 0 {
                 Text("No dictation measured yet.", bundle: .module)
                     .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.smallText)
             } else {
                 let timing = model.lastTiming
                 timingRow("Audio length", timing.audioSecs)
@@ -967,7 +966,7 @@ struct SettingsView: View {
                     ProgressView().controlSize(.small)
                     Text("Benchmarking… this can take a while.", bundle: .module)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.smallText)
                 }
             }
             if let error = model.benchmarkError {
@@ -978,7 +977,7 @@ struct SettingsView: View {
             if let report = model.benchmarkReport {
                 Text(verbatim: String(format: "Reference audio: %.1f s", report.audioSecs))
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.smallText)
                 ForEach(report.rows) { row in
                     benchmarkRow(row)
                         .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
@@ -1001,13 +1000,13 @@ struct SettingsView: View {
                 if row.kind == "threads" {
                     Text(verbatim: "\(row.threadCount) threads")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.smallText)
                 }
             }
             if !row.modelAvailable || row.inferenceSecs == 0 {
                 Text(verbatim: row.note)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.smallText)
             } else {
                 Text(verbatim: String(
                     format: "load %.2fs · inference %.2fs · RTF %.2f× · %.0f MB · quality %.0f%%",
@@ -1018,7 +1017,7 @@ struct SettingsView: View {
                     row.qualityScore * 100
                 ))
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.smallText)
             }
         }
         .padding(.vertical, 2)
@@ -1060,7 +1059,7 @@ struct SettingsView: View {
                         .font(.title3.weight(.semibold))
                     Text("Local dictation for macOS", bundle: .module)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.smallText)
                 }
 
                 Spacer(minLength: 0)
@@ -1135,7 +1134,7 @@ struct SettingsView: View {
         Section {
             Text("You can restart the setup assistant anytime to reconfigure microphone, hotkey, and language models.", bundle: .module)
                 .font(.callout)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.smallText)
 
             Button {
                 onReopenOnboarding()

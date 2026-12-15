@@ -50,6 +50,15 @@ Ordnung“ (bisher auch für die Aufnahme) und Rot für „kaputt, abgelehnt“.
 - Liegt ein Text auf durchscheinendem Material und erreicht er dort keine
   4,5 : 1 (mit dem Accessibility Inspector prüfen), wird die Deckkraft erhöht,
   nie gesenkt.
+- **Umsetzung (#118):** `Color.primary` ist auf macOS `labelColor`, also
+  Schwarz bzw. Weiß mit 0,847 Deckkraft, nicht deckend.
+  `Color.primary.opacity(0.6)` ergibt deshalb effektiv nur 0,51, praktisch
+  `.secondary`, und erreicht auf hellem Fenstergrund nur 4,0 : 1 (berechnet).
+  Im Code gilt daher der Stil `.smallText` (`SmallTextStyle.swift`):
+  Fenster, Sheets und Formulare hell und dunkel `Color.primary.opacity(0.7)`;
+  auf dem Material der Live-Text-Blase hell `0.85`, dunkel `0.95`, damit auch
+  eine dunkle Blase vor einem hellen Fenster 4,5 : 1 erreicht. Mit „Kontrast
+  erhöhen“ in den Systemeinstellungen volles `Color.primary`.
 - Auf dem festen Schwarz der Aufnahmeanzeige gilt Weiß mit mindestens 0,7
   Deckkraft.
 
