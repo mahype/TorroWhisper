@@ -97,11 +97,12 @@ struct RecordingIndicatorView: View {
     /// a "being cancelled" hint so the user knows work is still happening (and
     /// will be archived, not inserted).
     var isCancelling: Bool = false
-    /// Larger bubble for low-vision users (accessibility). Scales every
-    /// dimension and font; the window frame in AppDelegate scales to match.
-    var isLarge: Bool = false
+    /// Size step (#117): Normal 1.0x, Large 1.5x, Extra large 2.0x. Scales
+    /// every dimension and font; the window frame in AppDelegate scales to
+    /// match (`IndicatorLayout.windowSize`).
+    var size: RecordingIndicatorSize = .normal
     /// Higher-contrast styling: bolder text, stronger text/background colors and
-    /// a heavier border. Independent of `isLarge`.
+    /// a heavier border. Independent of `size`.
     var highContrast: Bool = false
     /// Live transcription (#41): the dark box hosts a slim waveform strip plus
     /// the committed/pending transcript instead of the full-height waveform.
@@ -110,41 +111,28 @@ struct RecordingIndicatorView: View {
     @ObservedObject var feed: RecordingLevelFeed
     @ObservedObject var transcriptFeed: StreamingTranscriptFeed
     @Environment(\.locale) private var locale
+    /// "Reduce Motion" (#117): the recording dot stands still, the waveform
+    /// gives way to a stepped level meter, the working dots to a static "…".
+    /// Follows the system setting live, also during a recording.
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// Bubble hosting the live transcript (#41) — sized for
-    /// comfortable reading (~5 lines at 13 pt).
-    static let liveBaseSize = CGSize(width: 420, height: 180)
-    /// Scale factor applied when the large (low-vision) view is enabled.
-    static let largeScale: CGFloat = 1.7
-
-    /// Compact indicator metrics at 1x: a red Torro signet circle next to a
-    /// slim black waveform bar, on a fully transparent panel at the bottom of
-    /// the screen. Circle and bar share one height; the panel adds a small
-    /// inset so the drop shadows are not clipped. The live transcript keeps
-    /// the larger bubble at the top — it needs room to read.
-    static let minimalHeight: CGFloat = 36
-    static let minimalBarWidth: CGFloat = 170
-    static let minimalGap: CGFloat = 8
-    static let minimalInset: CGFloat = 4
-    static let minimalBaseSize = CGSize(
-        width: minimalHeight + minimalGap + minimalBarWidth + 2 * minimalInset,
-        height: minimalHeight + 2 * minimalInset
-    )
-
-    /// Single source of truth for the bubble/panel size. AppDelegate derives
-    /// the window frame only from this — never from content or phase — so the
-    /// panel size changes exclusively when the user flips a setting.
-    static func windowSize(isLarge: Bool, live: Bool) -> CGSize {
-        let base = live ? liveBaseSize : minimalBaseSize
-        let scale = isLarge ? largeScale : 1.0
-        return CGSize(width: base.width * scale, height: base.height * scale)
+    /// Single source of truth for the bubble/panel size; see
+    /// `IndicatorLayout.windowSize`. The live transcript keeps the larger
+    /// bubble at the top — it needs room to read.
+    static func windowSize(size: RecordingIndicatorSize, live: Bool) -> CGSize {
+        IndicatorLayout.windowSize(factor: size.factor, live: live)
     }
 
-    private var scale: CGFloat { isLarge ? Self.largeScale : 1.0 }
+    private var scale: CGFloat { size.factor }
     private var leadingControlSize: CGFloat { 24 * scale }
 
-    private func scaledFont(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
-        .system(size: size * scale, weight: highContrast ? boostedWeight(weight) : weight)
+    /// Every font of the indicator goes through here: grows with the size
+    /// step and is never below 11 pt at 1.0x (docs/DESIGN.md §2).
+    private func scaledFont(_ points: CGFloat, weight: Font.Weight = .regular) -> Font {
+        .system(
+            size: IndicatorLayout.fontSize(points, factor: scale),
+            weight: highContrast ? boostedWeight(weight) : weight
+        )
     }
 
     private func boostedWeight(_ weight: Font.Weight) -> Font.Weight {
@@ -173,10 +161,10 @@ struct RecordingIndicatorView: View {
     }
 
     private var bubbleBody: some View {
-        let size = Self.windowSize(isLarge: isLarge, live: showsLiveTranscript)
+        let windowSize = Self.windowSize(size: size, live: showsLiveTranscript)
         return content
             .padding(10 * scale)
-            .frame(width: size.width, height: size.height)
+            .frame(width: windowSize.width, height: windowSize.height)
             .background(
                 highContrast ? AnyShapeStyle(.ultraThickMaterial) : AnyShapeStyle(.regularMaterial),
                 in: RoundedRectangle(cornerRadius: 14 * scale, style: .continuous)
@@ -210,30 +198,41 @@ struct RecordingIndicatorView: View {
 
     // MARK: Compact layout
 
+    /// The bar keeps the circle's height, except for messages: they wrap to
+    /// up to three lines and the bar grows upward (bottom-aligned in the
+    /// taller panel), so nothing is cut off with "…".
     private var minimalBody: some View {
-        let height = Self.minimalHeight * scale
-        return HStack(spacing: Self.minimalGap * scale) {
+        let height = IndicatorLayout.minimalHeight * scale
+        let panel = Self.windowSize(size: size, live: false)
+        // Same as a capsule at the base height; stays round-cornered (instead
+        // of turning into a pill) when a message makes the bar taller.
+        let barShape = RoundedRectangle(cornerRadius: height / 2, style: .continuous)
+        return HStack(alignment: .bottom, spacing: IndicatorLayout.minimalGap * scale) {
             signetCircle(diameter: height)
             minimalBar
-                .frame(width: Self.minimalBarWidth * scale, height: height)
-                .background(
-                    Color.black.opacity(highContrast ? 1.0 : 0.88),
-                    in: Capsule(style: .continuous)
+                .frame(
+                    width: IndicatorLayout.minimalBarWidth * scale,
+                    height: minimalBarShowsMessage ? nil : height
                 )
+                .frame(minHeight: height)
+                .background(Color.black.opacity(highContrast ? 1.0 : 0.88), in: barShape)
                 .overlay(
-                    Capsule(style: .continuous)
-                        .strokeBorder(
-                            Color.white.opacity(highContrast ? 0.45 : 0.1),
-                            lineWidth: (highContrast ? 1.5 : 1) * scale
-                        )
+                    barShape.strokeBorder(
+                        Color.white.opacity(highContrast ? 0.45 : 0.1),
+                        lineWidth: (highContrast ? 1.5 : 1) * scale
+                    )
                 )
                 .shadow(color: .black.opacity(0.3), radius: 3 * scale, y: 1 * scale)
         }
-        .padding(Self.minimalInset * scale)
-        .frame(
-            width: Self.minimalBaseSize.width * scale,
-            height: Self.minimalBaseSize.height * scale
-        )
+        .padding(IndicatorLayout.minimalInset * scale)
+        .frame(width: panel.width, height: panel.height, alignment: .bottom)
+    }
+
+    private var minimalBarShowsMessage: Bool {
+        switch phase {
+        case .error, .copiedToClipboard, .modelNotReady: return true
+        case .recording, .transcribing, .postProcessing, .done: return false
+        }
     }
 
     /// Red circle with the white horns. While recording it doubles as the
@@ -265,25 +264,42 @@ struct RecordingIndicatorView: View {
         }
     }
 
-    /// The black bar's content per phase: the live waveform while recording,
-    /// pulsing dots while work is still running, a check when done, and a
-    /// short message for errors or a missing model.
+    /// The black bar's content per phase: the red dot with "Recording" and
+    /// the live waveform (or, with Reduce Motion, the stepped level meter)
+    /// while recording, pulsing dots while work is still running, a check
+    /// when done, and a message for errors or a missing model.
     @ViewBuilder
     private var minimalBar: some View {
         switch phase {
         case .recording:
-            minimalWaveform
-                .padding(.horizontal, 14 * scale)
-                .padding(.vertical, 8 * scale)
-                // One element for the whole waveform instead of dozens of
-                // unnamed bars or paths (#115).
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(L("Audio level visualization", locale: locale))
+            HStack(spacing: 8 * scale) {
+                recordingLabel(compact: true)
+                if reduceMotion {
+                    levelMeter(compact: true)
+                } else {
+                    minimalWaveform
+                        // One element for the whole waveform instead of dozens
+                        // of unnamed bars or paths (#115).
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(L("Audio level visualization", locale: locale))
+                }
+            }
+            .padding(.horizontal, 12 * scale)
+            .padding(.vertical, 8 * scale)
         case .transcribing, .postProcessing:
-            workingDots(color: isCancelling ? .orange : .white)
-                .help(statusDotLabel)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(statusDotLabel)
+            Group {
+                if reduceMotion {
+                    // Static instead of the pulsing dots (#117).
+                    Text(verbatim: "…")
+                        .font(.system(size: 20 * scale, weight: .bold))
+                        .foregroundStyle(isCancelling ? Color.orange : Color.white)
+                } else {
+                    workingDots(color: isCancelling ? .orange : .white)
+                }
+            }
+            .help(statusDotLabel)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(statusDotLabel)
         case .done:
             Image(systemName: "checkmark")
                 .font(.system(size: 14 * scale, weight: .bold))
@@ -314,13 +330,18 @@ struct RecordingIndicatorView: View {
             Image(systemName: symbol)
                 .font(.system(size: 11 * scale, weight: .semibold))
                 .foregroundStyle(color)
+            // Wraps to up to three lines instead of being cut off; the bar
+            // grows upward to fit (panel height 68 pt × factor).
             Text(text)
-                .font(scaledFont(10, weight: .medium))
+                .font(scaledFont(11, weight: .medium))
                 .foregroundStyle(Color.white.opacity(0.9))
-                .lineLimit(1)
-                .truncationMode(.tail)
+                .lineLimit(3)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 12 * scale)
+        .padding(.vertical, 8 * scale)
         .help(text)
     }
 
@@ -355,6 +376,50 @@ struct RecordingIndicatorView: View {
         }
     }
 
+    /// The red dot (system red, never brand red) with the word "Recording"
+    /// next to it (docs/DESIGN.md §1): the dot never explains itself, and the
+    /// word stays visible in every size step. The dot breathes at 1 Hz and
+    /// stands still with Reduce Motion.
+    private func recordingLabel(compact: Bool) -> some View {
+        HStack(spacing: 5 * scale) {
+            PulsingDot(color: .red, diameter: 8 * scale, pulses: !reduceMotion)
+                .accessibilityHidden(true)
+            Text(L("Recording", locale: locale))
+                .font(scaledFont(compact ? 11 : 12, weight: .semibold))
+                .foregroundStyle(compact ? AnyShapeStyle(Color.white.opacity(0.92)) : AnyShapeStyle(.primary))
+                .lineLimit(1)
+                .fixedSize()
+        }
+    }
+
+    /// Stepped level meter that replaces the waveform while Reduce Motion is
+    /// on (#117): the peak of the last 250 ms in 10 steps (compact: 8),
+    /// updated at most four times a second and without any transition.
+    /// Hidden from VoiceOver — the word "Recording" and the "Recording
+    /// started." announcement carry the information.
+    private func levelMeter(compact: Bool) -> some View {
+        let steps = compact ? 8 : 10
+        let lit = RecordingLevelFeed.litSteps(for: feed.stepLevel, count: steps)
+        let track = compact ? Color.white.opacity(0.22) : Color.primary.opacity(0.16)
+        let fill = compact ? Color.white.opacity(0.9) : Color.primary.opacity(0.8)
+        return GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(track)
+                Capsule()
+                    .fill(fill)
+                    .frame(width: geo.size.width * CGFloat(lit) / CGFloat(steps))
+            }
+        }
+        .frame(width: compact ? nil : 88 * scale, height: 8 * scale)
+        .frame(maxWidth: compact ? .infinity : nil)
+        .animation(nil, value: lit)
+        .transaction { transaction in
+            transaction.animation = nil
+            transaction.disablesAnimations = true
+        }
+        .accessibilityHidden(true)
+    }
+
     /// Three dots pulsing in sequence — "still working" without any text.
     private func workingDots(color: Color) -> some View {
         TimelineView(.animation(minimumInterval: 1.0 / 20.0)) { context in
@@ -374,8 +439,8 @@ struct RecordingIndicatorView: View {
     // MARK: Live transcript (#41)
 
     /// Live layout: the dark box is a pure reading surface — no waveform (the
-    /// user chose text over waves; the pulsing red dot in the status row is
-    /// the "recording" signal). Hidden from accessibility: the floating panel
+    /// user chose text over waves; the red dot with "Recording" in the status
+    /// row is the "recording" signal). Hidden from accessibility: the floating panel
     /// is outside the a11y tree anyway, and a text region changing every
     /// ~750 ms must never become a VoiceOver live region — the phase
     /// announcements in AppDelegate stay the only spoken output.
@@ -522,26 +587,48 @@ struct RecordingIndicatorView: View {
     /// recording (replacing the red dot), otherwise the blinking phase dot —
     /// next to the active mode and a small phase hint underneath ("Stop:
     /// ⌃⇧Space" / "Transcription in progress…"), so every phase looks alike.
+    ///
+    /// Texts wrap instead of being cut off with "…" (#117): a long error
+    /// message makes the row taller and the dark box above it shrinks, the
+    /// transcript stays anchored at its bottom.
     private var infoRow: some View {
         HStack(spacing: 9 * scale) {
             leadingControl
             VStack(alignment: .leading, spacing: 1 * scale) {
-                if !primaryLineText.isEmpty {
-                    Text(primaryLineText)
-                        .font(scaledFont(11, weight: .medium))
-                        .foregroundStyle(primaryTextStyle)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                }
+                primaryLine
                 if !secondaryLineText.isEmpty {
                     Text(secondaryLineText)
-                        .font(scaledFont(9))
+                        .font(scaledFont(11))
                         .foregroundStyle(subtleTextStyle)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer(minLength: 0)
+            if phase == .recording, reduceMotion {
+                levelMeter(compact: false)
+            }
+        }
+    }
+
+    /// Line 1 of the status row: while recording the red dot, "Recording"
+    /// and the mode; otherwise the title (mode, "Done", "Dictation failed").
+    @ViewBuilder
+    private var primaryLine: some View {
+        if phase == .recording {
+            HStack(spacing: 6 * scale) {
+                recordingLabel(compact: false)
+                if !primaryLineText.isEmpty {
+                    Text(primaryLineText)
+                        .font(scaledFont(12, weight: .medium))
+                        .foregroundStyle(primaryTextStyle)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        } else if !primaryLineText.isEmpty {
+            Text(primaryLineText)
+                .font(scaledFont(12, weight: .medium))
+                .foregroundStyle(primaryTextStyle)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -582,16 +669,14 @@ struct RecordingIndicatorView: View {
         }
     }
 
+    /// Breathes at 1 Hz while work is running and stands still with Reduce
+    /// Motion (#117); no frame-driven `TimelineView` any more.
     private var statusDot: some View {
-        TimelineView(.animation(minimumInterval: 0.05, paused: !isBlinkPhase)) { context in
-            Circle()
-                .fill(statusDotColor)
-                .frame(width: TorroMetrics.statusDot * scale, height: TorroMetrics.statusDot * scale)
-                .opacity(dotOpacity(at: context.date))
-                // The glow follows the status color; it must not smuggle red
-                // back in as "recording".
-                .shadow(color: phase == .recording ? statusDotColor.opacity(0.6) : .clear, radius: 3 * scale)
-        }
+        PulsingDot(
+            color: statusDotColor,
+            diameter: TorroMetrics.statusDot * scale,
+            pulses: isBlinkPhase && !reduceMotion
+        )
         // A dot never explains itself (design guide §Statuspunkt): it always
         // carries a tooltip and an accessibility label.
         .help(statusDotLabel)
@@ -615,29 +700,21 @@ struct RecordingIndicatorView: View {
         }
     }
 
-    private func dotOpacity(at date: Date) -> Double {
-        guard isBlinkPhase else { return 1.0 }
-        let slot = UInt64(date.timeIntervalSince1970 * 16.0)
-        var h = slot &* 0x9E3779B97F4A7C15
-        h ^= h >> 30
-        h &*= 0xBF58476D1CE4E5B9
-        h ^= h >> 27
-        return (h & 0b11) == 0 ? 0.0 : 1.0
-    }
-
-    /// Only the four palette colors, with their fixed meanings (design guide
-    /// §Statusfarben): green is "running, in order" — which covers recording,
-    /// transcribing and post-processing alike; the blink, not a second color,
-    /// is what says "still working". Orange waits on the user, red means broken.
-    /// Yellow is not in the palette, and red is not "recording".
+    /// Status colors of the recording indicator (docs/DESIGN.md §1, which
+    /// overrides the family guide's §Statusfarben here): red says "recording"
+    /// — system red, never brand red, and always next to the word
+    /// "Recording". Green covers transcribing, post-processing and done; the
+    /// pulse, not a second color, says "still working". Orange waits on the
+    /// user (missing model, clipboard, cancelling). Errors are red too and
+    /// are always spelled out. Yellow is not in the palette.
     private var statusDotColor: Color {
         if isCancelling {
             return .orange
         }
         switch phase {
-        case .recording, .transcribing, .postProcessing, .done: return .green
+        case .recording, .error: return .red
+        case .transcribing, .postProcessing, .done: return .green
         case .modelNotReady, .copiedToClipboard: return .orange
-        case .error: return .red
         }
     }
 
@@ -660,26 +737,24 @@ struct RecordingIndicatorView: View {
                 if let progress, isDownloading {
                     let percent = Int((progress * 100.0).rounded())
                     Text(String(format: L("Model loading: %@ (%d%%)", locale: locale), label, percent))
-                        .font(.caption)
+                        .font(scaledFont(11))
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+                        .fixedSize(horizontal: false, vertical: true)
                     ProgressView(value: progress)
                         .accessibilityLabel(String(format: L("Model loading: %@", locale: locale), label))
                         .accessibilityValue("\(percent)%")
                 } else if isDownloading {
                     Text(String(format: L("Model loading: %@", locale: locale), label))
-                        .font(.caption)
+                        .font(scaledFont(11))
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+                        .fixedSize(horizontal: false, vertical: true)
                     ProgressView()
                         .progressViewStyle(.linear)
                 } else {
                     Text(String(format: L("Model %@ is missing. Please download it in Settings.", locale: locale), label))
-                        .font(.caption)
+                        .font(scaledFont(11))
                         .foregroundStyle(.secondary)
-                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -771,10 +846,54 @@ struct RecordingIndicatorView: View {
     }
 
     private func normalizedLevel(_ level: Float) -> CGFloat {
-        guard level.isFinite else { return 0 }
-        let cleaned = max(0.0, level - RecordingLevelFeed.noiseFloor)
-        let curved = sqrt(cleaned) * RecordingLevelFeed.levelGain
-        return min(1.0, max(0.0, CGFloat(curved)))
+        CGFloat(RecordingLevelFeed.normalized(level))
+    }
+}
+
+/// Status dot that breathes softly at 1 Hz instead of flickering (#117,
+/// docs/DESIGN.md §1): opacity eases from 1.0 down to 0.35 in 0.5 s and back,
+/// one full cycle per second. With `pulses == false` (Reduce Motion, or a
+/// phase that is not working) it stands still at full opacity.
+struct PulsingDot: View {
+    static let minimumOpacity: Double = 0.35
+    /// Half a period: down in 0.5 s, up in 0.5 s → 1 Hz.
+    static let halfPeriod: Double = 0.5
+
+    let color: Color
+    let diameter: CGFloat
+    let pulses: Bool
+
+    var body: some View {
+        // A new identity when `pulses` flips, so a running repeatForever
+        // animation never survives into the still state.
+        PulsingDotBody(color: color, diameter: diameter, pulses: pulses)
+            .id(pulses)
+    }
+}
+
+private struct PulsingDotBody: View {
+    let color: Color
+    let diameter: CGFloat
+    let pulses: Bool
+    @State private var dimmed = false
+
+    var body: some View {
+        Circle()
+            .fill(color)
+            .frame(width: diameter, height: diameter)
+            .opacity(pulses && dimmed ? PulsingDot.minimumOpacity : 1.0)
+            .animation(
+                pulses
+                    ? .easeInOut(duration: PulsingDot.halfPeriod).repeatForever(autoreverses: true)
+                    : nil,
+                value: dimmed
+            )
+            .onAppear {
+                guard pulses else { return }
+                // Next run-loop turn, so the first frame renders at full
+                // opacity and the change to `dimmed` is what gets animated.
+                DispatchQueue.main.async { dimmed = true }
+            }
     }
 }
 

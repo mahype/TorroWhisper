@@ -181,6 +181,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             name: NSApplication.didChangeScreenParametersNotification,
             object: nil
         )
+        // "Reduce Motion" switched in System Settings (#117). SwiftUI views
+        // follow on their own; AppKit parts (toast fades, the level feed of
+        // the live-text bubble) read it here. NSWorkspace notifications only
+        // arrive through its own notification center.
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self,
+            selector: #selector(accessibilityDisplayOptionsChanged),
+            name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
+            object: nil
+        )
 
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
@@ -487,21 +497,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         let message = notification.message.isEmpty
             ? String(format: L("Microphone changed to '%@'.", locale: currentLocale), notification.activeDevice)
             : notification.message
-        let window = micSwitchToastWindow ?? makeMicSwitchToastWindow(message: message)
-        if let hosting = window.contentViewController as? NSHostingController<MicSwitchToastView> {
-            hosting.rootView = MicSwitchToastView(message: message)
-        }
+        let window = micSwitchToastWindow ?? ToastPresentation.makePanel(clickable: false)
         micSwitchToastWindow = window
-        positionMicSwitchToastWindow(window)
+        // Grows with the size step, at most 70 % of the screen width; the
+        // panel hugs the wrapped text (#117).
+        ToastPresentation.show(
+            MicSwitchToastView(message: message, scale: toastScale),
+            in: window, factor: toastScale, screen: toastScreen, fillWidth: false
+        )
+        ToastPresentation.place(window, indicator: recordingIndicatorWindow)
         window.alphaValue = 0
         window.orderFrontRegardless()
         // Only once the toast is on screen, so VoiceOver does not speak about
         // a window that does not exist yet.
         postAccessibilityAnnouncement(message)
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.18
-            window.animator().alphaValue = 1
-        }
+        ToastPresentation.fade(window, to: 1, duration: 0.18)
 
         micSwitchToastDismissTask?.cancel()
         micSwitchToastDismissTask = Task { [weak self] in
@@ -509,14 +519,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             guard !Task.isCancelled else { return }
             await MainActor.run {
                 guard let window = self?.micSwitchToastWindow else { return }
-                NSAnimationContext.runAnimationGroup { context in
-                    context.duration = 0.25
-                    window.animator().alphaValue = 0
-                } completionHandler: {
-                    Task { @MainActor in
-                        window.orderOut(nil)
-                    }
-                }
+                ToastPresentation.fade(window, to: 0, duration: 0.25)
             }
         }
     }
@@ -601,34 +604,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             detail = L("Open Audio MIDI Setup, select the device and click the Mute button next to the volume slider.", locale: locale)
             actions = [openAudioMIDISetup]
         }
-        let view = MicProblemToastView(symbol: symbol, title: title, detail: detail, actions: actions)
+        let view = MicProblemToastView(symbol: symbol, title: title, detail: detail, actions: actions, scale: toastScale)
 
-        let window = micProblemToastWindow ?? makeMicProblemToastWindow()
-        let hosting: NSHostingController<MicProblemToastView>
-        if let existing = window.contentViewController as? NSHostingController<MicProblemToastView> {
-            existing.rootView = view
-            hosting = existing
-        } else {
-            hosting = NSHostingController(rootView: view)
-            window.contentViewController = hosting
-        }
-        // Height follows the content (one or two button rows of text).
-        let width: CGFloat = 460
-        let fitting = hosting.sizeThatFits(in: NSSize(width: width, height: 400))
-        window.setContentSize(NSSize(width: width, height: ceil(fitting.height)))
+        // Unlike the mic-switch toast this one must take clicks (action buttons).
+        let window = micProblemToastWindow ?? ToastPresentation.makePanel(clickable: true)
+        // Width grows with the size step (460 pt × factor, at most 70 % of
+        // the screen width, #117); height follows the wrapped content.
+        ToastPresentation.show(view, in: window, factor: toastScale, screen: toastScreen, fillWidth: true)
 
         let wasVisible = micProblemToastWindow?.isVisible == true
         micProblemToastWindow = window
-        positionMicSwitchToastWindow(window)
+        ToastPresentation.place(window, indicator: recordingIndicatorWindow)
         if wasVisible {
             window.alphaValue = 1
         } else {
             window.alphaValue = 0
             window.orderFrontRegardless()
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.18
-                window.animator().alphaValue = 1
-            }
+            ToastPresentation.fade(window, to: 1, duration: 0.18)
         }
         // After `orderFrontRegardless()`, like the mic-switch toast.
         postAccessibilityAnnouncement(detail.isEmpty ? title : "\(title) \(detail)")
@@ -648,74 +640,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private func dismissMicProblemToast() {
         micProblemToastDismissTask?.cancel()
         guard let window = micProblemToastWindow, window.isVisible else { return }
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.25
-            window.animator().alphaValue = 0
-        } completionHandler: {
-            Task { @MainActor in
-                window.orderOut(nil)
-            }
+        ToastPresentation.fade(window, to: 0, duration: 0.25)
+    }
+
+    /// Size factor of the toasts: they follow the indicator's size step (#117).
+    private var toastScale: CGFloat {
+        model.settings.recordingIndicatorSize.factor
+    }
+
+    private var toastScreen: NSScreen? {
+        ToastPresentation.screen(indicator: recordingIndicatorWindow)
+    }
+
+    /// Re-places visible toasts after the indicator appeared, moved or
+    /// changed size, so it never ends up underneath one.
+    private func repositionVisibleToasts() {
+        for toast in [micSwitchToastWindow, micProblemToastWindow] {
+            guard let toast, toast.isVisible else { continue }
+            ToastPresentation.place(toast, indicator: recordingIndicatorWindow)
         }
-    }
-
-    private func makeMicProblemToastWindow() -> NSPanel {
-        let size = NSSize(width: 460, height: 96)
-        let panel = NSPanel(
-            contentRect: NSRect(origin: .zero, size: size),
-            styleMask: [.borderless, .nonactivatingPanel],
-            backing: .buffered,
-            defer: false
-        )
-        panel.isFloatingPanel = true
-        panel.becomesKeyOnlyIfNeeded = true
-        panel.level = .statusBar
-        panel.backgroundColor = .clear
-        panel.isOpaque = false
-        panel.hasShadow = false
-        // Unlike the mic-switch toast this one must take clicks (action buttons).
-        panel.ignoresMouseEvents = false
-        panel.hidesOnDeactivate = false
-        panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary]
-        panel.isReleasedWhenClosed = false
-        return panel
-    }
-
-    private func makeMicSwitchToastWindow(message: String) -> NSPanel {
-        let size = NSSize(width: 340, height: 60)
-        let panel = NSPanel(
-            contentRect: NSRect(origin: .zero, size: size),
-            styleMask: [.borderless, .nonactivatingPanel],
-            backing: .buffered,
-            defer: false
-        )
-        panel.isFloatingPanel = true
-        panel.becomesKeyOnlyIfNeeded = true
-        panel.level = .statusBar
-        panel.backgroundColor = .clear
-        panel.isOpaque = false
-        panel.hasShadow = false
-        panel.ignoresMouseEvents = true
-        panel.hidesOnDeactivate = false
-        panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary]
-        panel.isReleasedWhenClosed = false
-
-        let hosting = NSHostingController(rootView: MicSwitchToastView(message: message))
-        hosting.view.frame = NSRect(origin: .zero, size: size)
-        panel.contentViewController = hosting
-        return panel
-    }
-
-    private func positionMicSwitchToastWindow(_ window: NSWindow) {
-        guard let screenFrame = NSScreen.main?.visibleFrame else { return }
-        let margin: CGFloat = 16
-        let size = window.frame.size
-        let indicatorAtTop = recordingIndicatorWindow?.isVisible == true && isLiveTranscriptIndicator
-        let topPadding: CGFloat = indicatorAtTop ? 120 : 0
-        let origin = NSPoint(
-            x: screenFrame.midX - size.width / 2,
-            y: screenFrame.maxY - size.height - margin - topPadding
-        )
-        window.setFrameOrigin(origin)
     }
 
     private func refreshWindowTitles() {
@@ -782,9 +725,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
         let liveTranscriptEnabled = isLiveTranscriptIndicator
 
-        // The 30 Hz level feed only drives the waveform mode; in live-text
-        // mode nothing renders it, so don't poll for it.
-        if phase == .recording, !liveTranscriptEnabled {
+        // The 30 Hz level feed drives the waveform mode. In live-text mode
+        // only the "Reduce Motion" level meter (#117) renders it; otherwise
+        // nothing does, so don't poll for it.
+        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let needsLevels = !liveTranscriptEnabled || reduceMotion
+        if phase == .recording, needsLevels {
             recordingLevelFeed.start()
         } else {
             recordingLevelFeed.stop()
@@ -834,15 +780,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }()
         let onStop: () -> Void = { [weak self] in self?.model.toggleDictation() }
         let isCancelling = model.runtime.isCancelling
-        let isLargeIndicator = model.settings.largeRecordingIndicator
+        let indicatorSizeStep = model.settings.recordingIndicatorSize
         let highContrastIndicator = model.settings.highContrastRecordingIndicator
-        let window = recordingIndicatorWindow ?? makeRecordingIndicatorWindow(phase: phase, style: style, color: color, modelName: modelName, modeName: modeName, stopHotkeyHint: stopHotkeyHint, isCancelling: isCancelling, isLarge: isLargeIndicator, highContrast: highContrastIndicator, showsLiveTranscript: liveTranscriptEnabled, onStop: onStop)
+        let window = recordingIndicatorWindow ?? makeRecordingIndicatorWindow(phase: phase, style: style, color: color, modelName: modelName, modeName: modeName, stopHotkeyHint: stopHotkeyHint, isCancelling: isCancelling, size: indicatorSizeStep, highContrast: highContrastIndicator, showsLiveTranscript: liveTranscriptEnabled, onStop: onStop)
         recordingIndicatorWindow = window
         // Resize the panel to match the bubble — a pure function of the two
-        // size-affecting settings (large view, live transcript), never of
+        // size-affecting settings (size step, live transcript), never of
         // content or phase, so this can't loop.
         let indicatorSize = RecordingIndicatorView.windowSize(
-            isLarge: isLargeIndicator, live: liveTranscriptEnabled
+            size: indicatorSizeStep, live: liveTranscriptEnabled
         )
         if window.frame.size != indicatorSize {
             window.setContentSize(indicatorSize)
@@ -851,12 +797,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         // from whatever is underneath. While recording we accept them so the
         // small stop button is clickable.
         window.ignoresMouseEvents = (phase != .recording)
-        updateIndicatorPhase(window: window, phase: phase, style: style, color: color, modelName: modelName, modeName: modeName, stopHotkeyHint: stopHotkeyHint, isCancelling: isCancelling, isLarge: isLargeIndicator, highContrast: highContrastIndicator, showsLiveTranscript: liveTranscriptEnabled, onStop: onStop)
+        updateIndicatorPhase(window: window, phase: phase, style: style, color: color, modelName: modelName, modeName: modeName, stopHotkeyHint: stopHotkeyHint, isCancelling: isCancelling, size: indicatorSizeStep, highContrast: highContrastIndicator, showsLiveTranscript: liveTranscriptEnabled, onStop: onStop)
+        let previousFrame = window.isVisible ? window.frame : nil
         positionRecordingIndicatorWindow(window)
         window.orderFrontRegardless()
+        if previousFrame != window.frame {
+            repositionVisibleToasts()
+        }
     }
 
-    private func updateIndicatorPhase(window: NSWindow, phase: IndicatorPhase, style: WaveformStyle, color: WaveformColor, modelName: String, modeName: String?, stopHotkeyHint: String, isCancelling: Bool, isLarge: Bool, highContrast: Bool, showsLiveTranscript: Bool, onStop: @escaping () -> Void) {
+    private func updateIndicatorPhase(window: NSWindow, phase: IndicatorPhase, style: WaveformStyle, color: WaveformColor, modelName: String, modeName: String?, stopHotkeyHint: String, isCancelling: Bool, size: RecordingIndicatorSize, highContrast: Bool, showsLiveTranscript: Bool, onStop: @escaping () -> Void) {
         guard let hosting = window.contentViewController as? NSHostingController<LocalizedRoot<RecordingIndicatorView>> else {
             return
         }
@@ -873,7 +823,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             || inner.modeName != modeName
             || inner.stopHotkeyHint != stopHotkeyHint
             || inner.isCancelling != isCancelling
-            || inner.isLarge != isLarge
+            || inner.size != size
             || inner.highContrast != highContrast
             || inner.showsLiveTranscript != showsLiveTranscript {
             hosting.rootView = LocalizedRoot(model: model) {
@@ -886,7 +836,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                     stopHotkeyHint: stopHotkeyHint,
                     onStop: onStop,
                     isCancelling: isCancelling,
-                    isLarge: isLarge,
+                    size: size,
                     highContrast: highContrast,
                     showsLiveTranscript: showsLiveTranscript,
                     feed: self.recordingLevelFeed,
@@ -896,10 +846,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
     }
 
-    private func makeRecordingIndicatorWindow(phase: IndicatorPhase, style: WaveformStyle, color: WaveformColor, modelName: String, modeName: String?, stopHotkeyHint: String, isCancelling: Bool, isLarge: Bool, highContrast: Bool, showsLiveTranscript: Bool, onStop: @escaping () -> Void) -> NSWindow {
-        let size = RecordingIndicatorView.windowSize(isLarge: isLarge, live: showsLiveTranscript)
+    private func makeRecordingIndicatorWindow(phase: IndicatorPhase, style: WaveformStyle, color: WaveformColor, modelName: String, modeName: String?, stopHotkeyHint: String, isCancelling: Bool, size: RecordingIndicatorSize, highContrast: Bool, showsLiveTranscript: Bool, onStop: @escaping () -> Void) -> NSWindow {
+        let windowSize = RecordingIndicatorView.windowSize(size: size, live: showsLiveTranscript)
         let panel = NSPanel(
-            contentRect: NSRect(origin: .zero, size: size),
+            contentRect: NSRect(origin: .zero, size: windowSize),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
@@ -928,7 +878,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                     stopHotkeyHint: stopHotkeyHint,
                     onStop: onStop,
                     isCancelling: isCancelling,
-                    isLarge: isLarge,
+                    size: size,
                     highContrast: highContrast,
                     showsLiveTranscript: showsLiveTranscript,
                     feed: self.recordingLevelFeed,
@@ -936,7 +886,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 )
             }
         )
-        hosting.view.frame = NSRect(origin: .zero, size: size)
+        hosting.view.frame = NSRect(origin: .zero, size: windowSize)
         panel.contentViewController = hosting
         return panel
     }
@@ -957,15 +907,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     private func positionRecordingIndicatorWindow(_ window: NSWindow) {
         guard let screen = indicatorScreen() else { return }
-        let screenFrame = screen.visibleFrame
-        let margin: CGFloat = 16
-        let size = window.frame.size
         // The compact indicator sits at the bottom of the screen; the
         // live-transcript bubble keeps its place at the top.
-        let atBottom = !isLiveTranscriptIndicator
-        let origin = NSPoint(
-            x: screenFrame.midX - size.width / 2,
-            y: atBottom ? screenFrame.minY + margin : screenFrame.maxY - size.height - margin
+        let origin = IndicatorLayout.indicatorOrigin(
+            size: window.frame.size,
+            visibleFrame: screen.visibleFrame,
+            atBottom: !isLiveTranscriptIndicator
         )
         window.setFrameOrigin(origin)
     }
@@ -973,6 +920,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     @objc private func screenParametersChanged() {
         guard let window = recordingIndicatorWindow, window.isVisible else { return }
         positionRecordingIndicatorWindow(window)
+        repositionVisibleToasts()
+    }
+
+    /// "Reduce Motion" changed (#117): start or stop the level feed the
+    /// live-text bubble's level meter needs. The SwiftUI views follow the
+    /// setting on their own.
+    @objc private func accessibilityDisplayOptionsChanged() {
+        guard recordingIndicatorWindow != nil else { return }
+        updateRecordingIndicatorVisibility()
     }
 
     private func rebuildModeMenu() {

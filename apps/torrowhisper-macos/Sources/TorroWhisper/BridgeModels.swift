@@ -63,6 +63,49 @@ enum WaveformStyle: String, CaseIterable, Identifiable {
     }
 }
 
+/// Size step of the recording indicator and the toasts (#117, part of #10).
+/// Mirrors Rust `RecordingIndicatorSize`. Fonts and every measurement grow
+/// together with `factor`.
+enum RecordingIndicatorSize: String, CaseIterable, Identifiable {
+    case normal
+    case large
+    case xlarge
+
+    var id: String { rawValue }
+
+    var factor: CGFloat {
+        switch self {
+        case .normal: return 1.0
+        case .large: return 1.5
+        case .xlarge: return 2.0
+        }
+    }
+
+    func label(locale: Locale) -> String {
+        switch self {
+        case .normal:
+            return L("Normal", locale: locale)
+        case .large:
+            return L("Large", locale: locale)
+        case .xlarge:
+            return L("Extra large", locale: locale)
+        }
+    }
+}
+
+extension RecordingIndicatorSize: Codable {
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = try container.decode(String.self)
+        self = RecordingIndicatorSize(rawValue: raw) ?? .normal
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
+}
+
 extension WaveformStyle: Codable {
     init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
@@ -1039,7 +1082,9 @@ struct AppSettings: Codable, Equatable {
     var showRecordingIndicator: Bool
     var waveformStyle: WaveformStyle
     var waveformColor: WaveformColor
-    var largeRecordingIndicator: Bool
+    /// Size step of the recording indicator and the toasts (#117). Replaces
+    /// the former on/off "large view"; Rust migrates an old `true` to `.xlarge`.
+    var recordingIndicatorSize: RecordingIndicatorSize
     var highContrastRecordingIndicator: Bool
     /// Live transcription in the recording bubble while speaking (#41). Only
     /// the final pass is ever inserted. Mirrors Rust `live_transcription_enabled`.
@@ -1110,7 +1155,7 @@ struct AppSettings: Codable, Equatable {
         showRecordingIndicator: true,
         waveformStyle: .centeredBars,
         waveformColor: .accent,
-        largeRecordingIndicator: false,
+        recordingIndicatorSize: .normal,
         highContrastRecordingIndicator: false,
         liveTranscriptionEnabled: false,
         saveAudioRecordings: false,

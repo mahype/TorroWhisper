@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import XCTest
 
@@ -119,5 +120,46 @@ final class RecordingLevelFeedTests: XCTestCase {
         XCTAssertNil(legacy.recordingId)
         let correlated = try decoder.decode(RecordingLevelsDTO.self, from: Data(#"{"levels":[],"recording_id":123}"#.utf8))
         XCTAssertEqual(correlated.recordingId, 123)
+    }
+
+    /// "Reduce Motion" level meter (#117): the peak of the last 250 ms,
+    /// published at most every 250 ms.
+    @MainActor
+    func testStepLevelPublishesPeakAtMostEveryQuarterSecond() {
+        var clock: TimeInterval = 0
+        var level: Float = 0
+        let feed = RecordingLevelFeed(
+            readLevels: { RecordingLevelsDTO(levels: [level], recordingId: 3) },
+            now: { clock }, log: { _ in })
+        feed.start()
+        var publications = 0
+        let cancellable = feed.$stepLevel.dropFirst().sink { _ in publications += 1 }
+
+        // 30 Hz ticks for one second with a loud spike at 0.1 s.
+        for index in 0..<30 {
+            clock = Double(index) / 30.0
+            level = index == 3 ? 0.5 : 0.01
+            feed.tick(generation: feed.generation)
+            if index == 8 {
+                // The spike is published once its 250 ms window closes.
+                XCTAssertEqual(feed.stepLevel, RecordingLevelFeed.normalized(0.5), accuracy: 1e-9)
+            }
+        }
+        XCTAssertLessThanOrEqual(publications, 4)
+        XCTAssertEqual(feed.stepLevel, RecordingLevelFeed.normalized(0.01), accuracy: 1e-9)
+
+        feed.stop()
+        XCTAssertEqual(feed.stepLevel, 0)
+        cancellable.cancel()
+    }
+
+    @MainActor
+    func testLitStepsQuantizesToTenSteps() {
+        XCTAssertEqual(RecordingLevelFeed.litSteps(for: 0, count: 10), 0)
+        XCTAssertEqual(RecordingLevelFeed.litSteps(for: 0.01, count: 10), 1)
+        XCTAssertEqual(RecordingLevelFeed.litSteps(for: 0.55, count: 10), 6)
+        XCTAssertEqual(RecordingLevelFeed.litSteps(for: 1, count: 10), 10)
+        XCTAssertEqual(RecordingLevelFeed.litSteps(for: 3, count: 8), 8)
+        XCTAssertEqual(RecordingLevelFeed.litSteps(for: .nan, count: 10), 0)
     }
 }

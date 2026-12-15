@@ -82,6 +82,52 @@ impl<'de> serde::Deserialize<'de> for WaveformStyle {
     }
 }
 
+/// Size step of the recording indicator, toasts included (#117, part of #10).
+/// Fonts and every measurement of the indicator grow together with
+/// [`Self::factor`].
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum RecordingIndicatorSize {
+    #[default]
+    Normal,
+    Large,
+    Xlarge,
+}
+
+impl RecordingIndicatorSize {
+    pub const ALL: [Self; 3] = [Self::Normal, Self::Large, Self::Xlarge];
+
+    pub fn factor(self) -> f64 {
+        match self {
+            Self::Normal => 1.0,
+            Self::Large => 1.5,
+            Self::Xlarge => 2.0,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Normal => "Normal",
+            Self::Large => "Large",
+            Self::Xlarge => "Extra large",
+        }
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for RecordingIndicatorSize {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let raw = String::deserialize(deserializer)?;
+        Ok(match raw.as_str() {
+            "large" => Self::Large,
+            "xlarge" => Self::Xlarge,
+            _ => Self::Normal,
+        })
+    }
+}
+
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum WaveformColor {
@@ -1193,8 +1239,15 @@ pub struct AppSettings {
     pub show_recording_indicator: bool,
     pub waveform_style: WaveformStyle,
     pub waveform_color: WaveformColor,
-    /// Larger recording bubble for low-vision users (roughly 1.7x).
-    pub large_recording_indicator: bool,
+    /// Size step of the recording indicator and the toasts (#117): normal,
+    /// large or extra large (1.0x / 1.5x / 2.0x).
+    pub recording_indicator_size: RecordingIndicatorSize,
+    /// Former on/off "large view" (about 1.7x), replaced by
+    /// `recording_indicator_size`. Only read, never written: an old `true` is
+    /// migrated to [`RecordingIndicatorSize::Xlarge`] in [`Self::normalize`]
+    /// so nobody ends up smaller than before.
+    #[serde(skip_serializing)]
+    pub large_recording_indicator: Option<bool>,
     /// Higher-contrast recording bubble (stronger background, bolder text,
     /// more saturated waveform/dot colors). Independent of the large toggle.
     pub high_contrast_recording_indicator: bool,
@@ -1364,6 +1417,14 @@ impl AppSettings {
             .history_max_entries
             .clamp(HISTORY_MAX_ENTRIES_MIN, HISTORY_MAX_ENTRIES_LIMIT);
         self.recording_output_volume_percent = self.recording_output_volume_percent.min(100);
+
+        // The old "large view" was about 1.7x; "extra large" (2.0x) is the
+        // smallest step that does not shrink it. An explicit size wins.
+        if self.large_recording_indicator.take() == Some(true)
+            && self.recording_indicator_size == RecordingIndicatorSize::Normal
+        {
+            self.recording_indicator_size = RecordingIndicatorSize::Xlarge;
+        }
 
         self.seed_enabled_models_from_legacy();
     }
@@ -1572,7 +1633,8 @@ impl Default for AppSettings {
             show_recording_indicator: true,
             waveform_style: WaveformStyle::default(),
             waveform_color: WaveformColor::default(),
-            large_recording_indicator: false,
+            recording_indicator_size: RecordingIndicatorSize::default(),
+            large_recording_indicator: None,
             high_contrast_recording_indicator: false,
             live_transcription_enabled: false,
             save_audio_recordings: false,
@@ -1983,6 +2045,57 @@ mod tests {
         assert!(!legacy.live_transcription_enabled);
         assert_eq!(legacy.transcription_backend, TranscriptionBackend::Parakeet);
         assert_eq!(legacy.active_post_processing_model, None);
+    }
+
+    #[test]
+    fn recording_indicator_size_migrates_the_old_large_view() {
+        let mut fresh: AppSettings = serde_json::from_str("{}").expect("legacy settings parse");
+        fresh.normalize();
+        assert_eq!(
+            fresh.recording_indicator_size,
+            RecordingIndicatorSize::Normal
+        );
+
+        let mut off: AppSettings =
+            serde_json::from_str(r#"{"large_recording_indicator":false}"#).expect("parse");
+        off.normalize();
+        assert_eq!(off.recording_indicator_size, RecordingIndicatorSize::Normal);
+
+        let mut on: AppSettings =
+            serde_json::from_str(r#"{"large_recording_indicator":true}"#).expect("parse");
+        on.normalize();
+        assert_eq!(on.recording_indicator_size, RecordingIndicatorSize::Xlarge);
+        assert_eq!(on.large_recording_indicator, None);
+
+        // The legacy key is never written back.
+        let saved = serde_json::to_value(&on).expect("serialize");
+        assert!(saved.get("large_recording_indicator").is_none());
+        assert_eq!(saved["recording_indicator_size"], "xlarge");
+
+        // An explicit size wins over a stale legacy flag.
+        let mut both: AppSettings = serde_json::from_str(
+            r#"{"large_recording_indicator":true,"recording_indicator_size":"large"}"#,
+        )
+        .expect("parse");
+        both.normalize();
+        assert_eq!(both.recording_indicator_size, RecordingIndicatorSize::Large);
+
+        // Unknown values fall back to normal instead of failing the whole file.
+        let unknown: AppSettings =
+            serde_json::from_str(r#"{"recording_indicator_size":"huge"}"#).expect("parse");
+        assert_eq!(
+            unknown.recording_indicator_size,
+            RecordingIndicatorSize::Normal
+        );
+    }
+
+    #[test]
+    fn recording_indicator_size_factors() {
+        let factors: Vec<f64> = RecordingIndicatorSize::ALL
+            .iter()
+            .map(|size| size.factor())
+            .collect();
+        assert_eq!(factors, vec![1.0, 1.5, 2.0]);
     }
 
     #[test]

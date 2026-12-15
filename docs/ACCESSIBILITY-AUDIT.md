@@ -6,8 +6,11 @@
 > [#10](https://github.com/mahype/TorroWhisper/issues/10).
 >
 > **Teil A (Labels und Ansagen, [#115](https://github.com/mahype/TorroWhisper/issues/115))
-> ist umgesetzt.** Erledigte Punkte sind unten mit ✅ markiert; was davon
-> noch offen ist (Design-Entscheidung, Teile B bis D), steht jeweils dabei.
+> und Teil B (Bewegung reduzieren und Größenstufen,
+> [#117](https://github.com/mahype/TorroWhisper/issues/117)) sind umgesetzt.**
+> Erledigte Punkte sind unten mit ✅ markiert; was davon noch offen ist
+> (Teile C und D), steht jeweils dabei. Die Design-Regeln dazu stehen in
+> [`docs/DESIGN.md`](DESIGN.md).
 
 **Datum:** 2026-06-10 · **Basis:** Code-Audit aller SwiftUI/AppKit-UI-Dateien.
 **Hinweis:** WCAG 2.1 gilt formal für Web-Inhalte. Für native Software gilt
@@ -40,13 +43,17 @@ Accessibility Inspector, „Reduce Motion" und „Increase Contrast".
 - **Fix:** Panel als Accessibility-Element exponieren, bei `.recording` fokussierbar machen oder dokumentierten, immer verfügbaren Tastatur-Stopp garantieren (Hotkey existiert — dann in Announcement nennen, s. Punkt 8).
 
 ### 2. Hartkodierte Schriftgrößen — Text nicht skalierbar
+> **Für Aufnahmeanzeige und Toasts erledigt (#117):** Statt des Schalters „Große Ansicht“ gibt es die Größenstufen Normal, Groß und Sehr groß (1,0× / 1,5× / 2,0×); Schrift und alle Maße der kompakten Anzeige, der Live-Text-Blase und der Toasts wachsen gemeinsam. Bei 1,0× ist keine Schrift kleiner als 11 pt. Meldungen brechen um, statt mit „…“ gekürzt zu werden. Toasts sind höchstens 70 % so breit wie der Bildschirm und überlappen die Aufnahmeanzeige nie. Die frühere „Große Ansicht“ wird zu „Sehr groß“. Offen: `AppUIComponents.swift` (Step-Nummern 10 pt).
+
 - `RecordingIndicatorView.swift`: 9–11 pt für Modellname, Modus, Hotkey-Hinweis.
 - `MicSwitchToastView.swift:9,13`: `size: 18` / `size: 13`.
 - `AppUIComponents.swift:546`: `size: 10` (Step-Nummern).
 - **WCAG:** 1.4.4 (Resize Text, AA) — Text muss bis 200 % vergrößerbar sein.
 - **Fix:** Semantische Stile (`.caption`, `.caption2`, `.body`) statt fixer Größen; mit „Larger Text" testen.
 
-### 3. Reduce Motion wird ignoriert
+### 3. ✅ Reduce Motion wird ignoriert
+> **Erledigt (#117):** Der Statuspunkt flackert nicht mehr, sondern pulsiert weich mit 1 Hz (Deckkraft 0,35–1,0). Mit „Bewegung reduzieren“ steht er still, die Wellenform weicht einem Pegelbalken (10 Stufen, kompakt 8, höchstens alle 250 ms, ohne Übergang, für VoiceOver verborgen), die Arbeitspunkte der kompakten Anzeige einem stehenden „…“, und Toasts erscheinen ohne Ein- und Ausblenden. Neu: roter Aufnahme-Punkt (Systemrot) immer mit dem Wort „Aufnahme“. Umschalten wirkt auch während einer laufenden Aufnahme.
+
 `RecordingIndicatorView.swift`: Waveform-Animation (30-Hz-Polling, `.animation(.linear…)`) und blinkender Status-Dot (`statusDot`, Zeile 184–202) laufen bedingungslos.
 - Blinkmuster: 16 Slots/s, ~25 % aus → >3 Wechsel/s. 8-px-Punkt liegt unter der 2.3.1-Flächenschwelle (kein Seizure-Blocker), aber für motion-sensitive Nutzer problematisch.
 - **WCAG:** 2.3.3 (Animation, AAA — Apple-HIG-Pflicht trotzdem), 2.2.2 (Pause/Stop/Hide, A — blinkende Inhalte)
