@@ -28,8 +28,17 @@ final class RecordingLevelFeed: ObservableObject {
     static let pollingInterval: TimeInterval = 1.0 / 30.0
     static let levelGain: Float = 2.8
     static let noiseFloor: Float = 0.002
+    /// "Reduce Motion" level meter (#117): it shows the peak of the last
+    /// 250 ms and changes at most this often (4 Hz), without any transition.
+    static let stepInterval: TimeInterval = 0.25
 
     @Published private(set) var bars: [Float] = Array(repeating: 0, count: RecordingLevelFeed.barCount)
+    /// Normalized peak level (0…1) of the last `stepInterval`, published at
+    /// most every `stepInterval`. Drives the stepped level meter that replaces
+    /// the waveform while "Reduce Motion" is on.
+    @Published private(set) var stepLevel: Double = 0
+    private var stepPeak: Double = 0
+    private var lastStep: TimeInterval?
     private(set) var generation: UInt64 = 0
     private var timer: Timer?
     private let readLevels: () throws -> RecordingLevelsDTO
@@ -77,6 +86,9 @@ final class RecordingLevelFeed: ObservableObject {
         recordingId = nil
         lastTick = nil
         bars = Array(repeating: 0, count: Self.barCount)
+        stepPeak = 0
+        lastStep = nil
+        stepLevel = 0
     }
 
     // Internal so tests can deliver queued ticks without sleeping/run-loop races.
@@ -104,13 +116,48 @@ final class RecordingLevelFeed: ObservableObject {
         case .success(let dto):
             let slice = Array(dto.levels.suffix(Self.barCount))
             bars = Array(repeating: 0, count: Self.barCount - slice.count) + slice
+            if let latest = slice.last {
+                stepPeak = max(stepPeak, Self.normalized(latest))
+            }
         case .failure:
             errors += 1  // Keep the latest valid bars; never log error payloads.
         }
+        publishStepIfDue(at: started)
         if finished - lastReport >= 5 {
             report()
             lastReport = finished
         }
+    }
+
+    /// Publishes the collected peak once per `stepInterval` and starts a new
+    /// window. Publishes only on change, so SwiftUI redraws the meter at most
+    /// four times a second.
+    private func publishStepIfDue(at time: TimeInterval) {
+        guard let last = lastStep else {
+            lastStep = time
+            return
+        }
+        guard time - last >= Self.stepInterval else { return }
+        lastStep = time
+        if stepPeak != stepLevel {
+            stepLevel = stepPeak
+        }
+        stepPeak = 0
+    }
+
+    /// Maps a raw RMS level to 0…1 with the same curve the waveform uses.
+    static func normalized(_ level: Float) -> Double {
+        guard level.isFinite else { return 0 }
+        let cleaned = max(0.0, level - noiseFloor)
+        let curved = sqrt(cleaned) * levelGain
+        return Double(min(1.0, max(0.0, curved)))
+    }
+
+    /// Number of lit segments (0…`count`) for a normalized level. Any audible
+    /// level lights at least one segment so speech is never shown as silence.
+    static func litSteps(for level: Double, count: Int) -> Int {
+        guard count > 0, level.isFinite, level > 0 else { return 0 }
+        return min(count, max(1, Int((level * Double(count)).rounded())))
     }
 
     private func report() {

@@ -18,6 +18,7 @@ struct SettingsView: View {
     @State private var modePendingDeletion: ProcessingMode?
     @State private var diagnosticsLogConfirmation: String?
     @Environment(\.locale) private var locale
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
@@ -411,9 +412,27 @@ struct SettingsView: View {
             }
             .disabled(model.settings.liveTranscriptionEnabled && model.settings.transcriptionBackend == .whisper)
 
-            Toggle(isOn: model.binding(for: \.largeRecordingIndicator)) {
-                Text("Large view (easier to read)", bundle: .module)
+            // Size step of the indicator and the toasts (#117). Replaces the
+            // former "large view" toggle; the selected segment carries the
+            // app tint (Torro red) from `LocalizedRoot`.
+            Picker(selection: model.binding(for: \.recordingIndicatorSize)) {
+                ForEach(RecordingIndicatorSize.allCases) { size in
+                    Text(size.label(locale: locale)).tag(size)
+                }
+            } label: {
+                Text("Indicator size", bundle: .module)
             }
+            .pickerStyle(.segmented)
+            .tint(.torroAccent)
+
+            Text(
+                "Normal 1.0× · Large 1.5× · Extra large 2.0×. Text and dimensions of the indicator grow together; smallest text 11 pt.",
+                bundle: .module
+            )
+            .font(.system(size: 11))
+            // Small help text: primary 0.6 / 0.7 (docs/DESIGN.md §2).
+            .foregroundStyle(Color.primary.opacity(colorScheme == .dark ? 0.7 : 0.6))
+            .fixedSize(horizontal: false, vertical: true)
 
             Toggle(isOn: model.binding(for: \.highContrastRecordingIndicator)) {
                 Text("High contrast", bundle: .module)

@@ -6,7 +6,6 @@
 "Stop: %@" = "Beenden: %@";
 "Cancel: Esc" = "Abbrechen: Esc";
 "Cancelling — saving to history…" = "Wird abgebrochen – in Historie gespeichert…";
-"Large view (easier to read)" = "Große Ansicht (besser lesbar)";
 "High contrast" = "Hoher Kontrast";
 "Save to disk" = "Auf Festplatte speichern";
 "Save audio recording as MP3" = "Aufnahme als MP3 speichern";
@@ -601,3 +600,9 @@
 "Hotkey recording field" = "Feld zum Aufnehmen des Hotkeys";
 "Recording hotkey." = "Hotkey wird aufgenommen.";
 "Press the new key combination. Escape cancels, Backspace clears." = "Drücke die neue Tastenkombination. Escape bricht ab, Rückschritt löscht.";
+
+/* Size steps of the recording indicator (#117) */
+"Indicator size" = "Größe der Anzeige";
+"Normal" = "Normal";
+"Extra large" = "Sehr groß";
+"Normal 1.0× · Large 1.5× · Extra large 2.0×. Text and dimensions of the indicator grow together; smallest text 11 pt." = "Normal 1,0× · Groß 1,5× · Sehr groß 2,0×. Schrift und Maße der Anzeige wachsen gemeinsam; Mindestschrift 11 pt.";
