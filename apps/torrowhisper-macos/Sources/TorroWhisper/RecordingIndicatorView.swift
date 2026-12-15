@@ -123,6 +123,10 @@ struct RecordingIndicatorView: View {
         IndicatorLayout.windowSize(factor: size.factor, live: live)
     }
 
+    /// "Listening…" on the black live-text box (#118). The pending live text
+    /// keeps its white 0.5 (about 4.9–5.3 : 1).
+    static let listeningPlaceholderOpacity: Double = 0.7
+
     private var scale: CGFloat { size.factor }
     private var leadingControlSize: CGFloat { 24 * scale }
 
@@ -143,13 +147,15 @@ struct RecordingIndicatorView: View {
         }
     }
 
-    /// Model-name style: full primary in high-contrast mode, secondary otherwise.
+    /// Mode-name style: full primary in high-contrast mode, otherwise the
+    /// small-text style for translucent material (docs/DESIGN.md §2, #118).
     private var primaryTextStyle: AnyShapeStyle {
-        highContrast ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary)
+        highContrast ? AnyShapeStyle(.primary) : AnyShapeStyle(.smallTextOnMaterial)
     }
-    /// Mode-name / hint style: one step stronger in high-contrast mode.
+    /// Hint-line style. No `.tertiary` any more (1.8–2.3 : 1): the same
+    /// small-text style for everyone, full primary in high-contrast mode.
     private var subtleTextStyle: AnyShapeStyle {
-        highContrast ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary)
+        highContrast ? AnyShapeStyle(.primary) : AnyShapeStyle(.smallTextOnMaterial)
     }
 
     var body: some View {
@@ -484,7 +490,9 @@ struct RecordingIndicatorView: View {
         if snapshot.isEmpty {
             Text("Listening…", bundle: .module)
                 .font(scaledFont(13).italic())
-                .foregroundStyle(Color.white.opacity(0.35))
+                // White 0.7 on the black box: 8.2–9.9 : 1 instead of about
+                // 3.1 : 1 with 0.35 (docs/DESIGN.md §2, #118).
+                .foregroundStyle(Color.white.opacity(Self.listeningPlaceholderOpacity))
                 // Keep the placeholder's layout identity stable; it simply
                 // fades out in the post-stop phases when no text ever arrived.
                 .opacity(phase == .recording && !isCancelling ? 1 : 0)
@@ -738,7 +746,7 @@ struct RecordingIndicatorView: View {
                     let percent = Int((progress * 100.0).rounded())
                     Text(String(format: L("Model loading: %@ (%d%%)", locale: locale), label, percent))
                         .font(scaledFont(11))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(subtleTextStyle)
                         .fixedSize(horizontal: false, vertical: true)
                     ProgressView(value: progress)
                         .accessibilityLabel(String(format: L("Model loading: %@", locale: locale), label))
@@ -746,14 +754,14 @@ struct RecordingIndicatorView: View {
                 } else if isDownloading {
                     Text(String(format: L("Model loading: %@", locale: locale), label))
                         .font(scaledFont(11))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(subtleTextStyle)
                         .fixedSize(horizontal: false, vertical: true)
                     ProgressView()
                         .progressViewStyle(.linear)
                 } else {
                     Text(String(format: L("Model %@ is missing. Please download it in Settings.", locale: locale), label))
                         .font(scaledFont(11))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(subtleTextStyle)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }

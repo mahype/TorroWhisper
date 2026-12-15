@@ -20,7 +20,7 @@ struct OverviewView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("At a glance", bundle: .module)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.smallText)
 
                     // Independent services sit side by side as tiles, not stacked
                     // as a list (design guide §Status-Kachel).
@@ -75,7 +75,7 @@ struct OverviewView: View {
                     .font(.headline)
                 Text(dictationState)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.smallText)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
@@ -242,7 +242,7 @@ struct StatusTile: View {
                     .font(.headline)
                 Text(state)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.smallText)
                     .fixedSize(horizontal: false, vertical: true)
             }
 

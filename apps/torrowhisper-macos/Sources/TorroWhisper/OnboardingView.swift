@@ -140,7 +140,7 @@ struct OnboardingView: View {
                     } else {
                         LabeledContent {
                             Text(selectedMicrophoneName ?? L("No microphone found", locale: locale))
-                                .foregroundStyle(deviceNames.isEmpty ? .secondary : .primary)
+                                .foregroundStyle(deviceNames.isEmpty ? AnyShapeStyle(.smallText) : AnyShapeStyle(.primary))
                         } label: {
                             Text("Microphone", bundle: .module)
                         }
@@ -167,7 +167,7 @@ struct OnboardingView: View {
             } footer: {
                 Text("NVIDIA Parakeet supports 25 European languages and detects the spoken language automatically. TorroWhisper selects your first supported macOS language by default.", bundle: .module)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.smallText)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
@@ -252,7 +252,7 @@ struct OnboardingView: View {
                 }
                 Text(L(status.summary, locale: locale))
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.smallText)
                 if !status.isDownloaded && !status.isDownloading {
                     Button {
                         model.startModelDownload()
@@ -267,7 +267,7 @@ struct OnboardingView: View {
         } footer: {
             Text("Required. NVIDIA Parakeet is downloaded and prepared automatically when this page opens. Other transcription and post-processing models can be configured later in Settings.", bundle: .module)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.smallText)
         }
     }
 
@@ -287,7 +287,7 @@ struct OnboardingView: View {
             } footer: {
                 Text("Needed so TorroWhisper can type the transcribed text into other apps.", bundle: .module)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.smallText)
             }
 
             Section {
@@ -315,14 +315,14 @@ struct OnboardingView: View {
                         .accessibilityFocused($focusedStep, equals: Self.testStep)
                     Text("You're ready to dictate. Try your shortcut once before you get started.", bundle: .module)
                         .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.smallText)
                         .multilineTextAlignment(.center)
                 }
 
                 VStack(spacing: 4) {
                     Text("Your shortcut", bundle: .module)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.smallText)
                     Text(hotkeyDisplayString(model.settings.hotkey))
                         .font(.title3.weight(.semibold).monospaced())
                         .textSelection(.enabled)
@@ -336,7 +336,7 @@ struct OnboardingView: View {
                     ZStack(alignment: .topLeading) {
                         if testText.isEmpty {
                             Text("Your dictated text will appear here.", bundle: .module)
-                                .foregroundStyle(.tertiary)
+                                .foregroundStyle(.smallText)
                                 .padding(.horizontal, 5)
                                 .padding(.vertical, 8)
                                 .allowsHitTesting(false)
@@ -390,7 +390,7 @@ struct OnboardingView: View {
                 ProgressView()
                     .controlSize(.small)
                 Text("Transcribing test recording…", bundle: .module)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.smallText)
             }
         } else if let recordingTestError, !recordingTestError.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
@@ -402,13 +402,13 @@ struct OnboardingView: View {
                 }
                 Text(recordingTestError)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.smallText)
                     .fixedSize(horizontal: false, vertical: true)
             }
         } else {
             Text("Complete this short test to finish setup.", bundle: .module)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.smallText)
         }
     }
 
@@ -427,7 +427,7 @@ struct OnboardingView: View {
                 Label {
                     Text(problem, bundle: .module)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.smallText)
                 } icon: {
                     Image(systemName: "exclamationmark.triangle")
                         .foregroundStyle(.orange)
@@ -621,7 +621,7 @@ struct OnboardingView: View {
         } else {
             Text(pendingKey, bundle: .module)
                 .font(.callout)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.smallText)
             Button(action: action) {
                 Text(buttonKey, bundle: .module)
             }
