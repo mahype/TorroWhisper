@@ -24,6 +24,8 @@ struct MicProblemToastView: View {
                 .font(.system(size: 18, weight: .semibold))
                 .foregroundStyle(.white)
                 .padding(.top, 1)
+                // Decorative: the title names the problem (#115).
+                .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {

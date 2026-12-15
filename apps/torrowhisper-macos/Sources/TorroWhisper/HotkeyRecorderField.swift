@@ -31,6 +31,8 @@ struct HotkeyRecorderField: View {
                     HStack(spacing: 8) {
                         Image(systemName: isCapturing ? "keyboard.badge.ellipsis" : "command")
                             .foregroundStyle(isCapturing ? Color.torroAccent : Color.secondary)
+                            // Decorative; the text next to it says it all (#115).
+                            .accessibilityHidden(true)
                         Text(displayText)
                             .font(.system(.body, design: .rounded).weight(.medium))
                             .foregroundStyle(displayText == placeholderText ? .secondary : .primary)
@@ -41,6 +43,9 @@ struct HotkeyRecorderField: View {
 
                     if isCapturing {
                         HotkeyCaptureHost(
+                            accessibilityLabel: L("Hotkey recording field", locale: locale),
+                            accessibilityHint: hotkeyCaptureHint(locale: locale),
+                            accessibilityValue: hotkeySpokenString(preview, locale: locale),
                             onPreview: onPreview,
                             onCommit: onCommit,
                             onCancel: onCancel,
@@ -97,6 +102,19 @@ struct HotkeyRecorderField: View {
                 }
             }
         }
+        .onChange(of: isCapturing) { _, capturing in
+            // Tell VoiceOver users that keystrokes now go to the recorder and
+            // how to leave it (#115). The keys themselves are unchanged.
+            guard capturing else { return }
+            NSAccessibility.post(
+                element: NSApp as Any,
+                notification: .announcementRequested,
+                userInfo: [
+                    .announcement: hotkeyCaptureStartedAnnouncement(locale: locale),
+                    .priority: NSAccessibilityPriorityLevel.high.rawValue,
+                ]
+            )
+        }
         .onChange(of: errorText) { newValue in
             guard let newValue, !newValue.isEmpty else { return }
             NSAccessibility.post(
@@ -133,6 +151,9 @@ struct HotkeyRecorderField: View {
 }
 
 private struct HotkeyCaptureHost: NSViewRepresentable {
+    let accessibilityLabel: String
+    let accessibilityHint: String
+    let accessibilityValue: String
     let onPreview: (String) -> Void
     let onCommit: (String) -> Void
     let onCancel: () -> Void
@@ -141,6 +162,7 @@ private struct HotkeyCaptureHost: NSViewRepresentable {
 
     func makeNSView(context: Context) -> HotkeyCaptureView {
         let view = HotkeyCaptureView()
+        view.applyAccessibility(label: accessibilityLabel, hint: accessibilityHint, value: accessibilityValue)
         view.onPreview = onPreview
         view.onCommit = onCommit
         view.onCancel = onCancel
@@ -153,6 +175,7 @@ private struct HotkeyCaptureHost: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: HotkeyCaptureView, context: Context) {
+        nsView.applyAccessibility(label: accessibilityLabel, hint: accessibilityHint, value: accessibilityValue)
         nsView.onPreview = onPreview
         nsView.onCommit = onCommit
         nsView.onCancel = onCancel
@@ -174,6 +197,17 @@ private final class HotkeyCaptureView: NSView {
     var onInvalid: ((String) -> Void)?
 
     override var acceptsFirstResponder: Bool { true }
+
+    /// Gives the (invisible) capture view a name, role and hint, so VoiceOver
+    /// says what has focus while a hotkey is being recorded (#115). Only
+    /// describes the existing key handling below; it changes none of it.
+    func applyAccessibility(label: String, hint: String, value: String) {
+        setAccessibilityElement(true)
+        setAccessibilityRole(.textField)
+        setAccessibilityLabel(label)
+        setAccessibilityHelp(hint)
+        setAccessibilityValue(value)
+    }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
@@ -223,6 +257,16 @@ struct HotkeyNamedKeySpec {
 }
 
 let hotkeyRelevantModifierMask: NSEvent.ModifierFlags = [.command, .control, .option, .shift]
+
+/// How the recorder is operated, as VoiceOver hint. Describes the current
+/// behavior: Escape cancels, Backspace or Delete clears.
+func hotkeyCaptureHint(locale: Locale) -> String {
+    L("Press the new key combination. Escape cancels, Backspace clears.", locale: locale)
+}
+
+func hotkeyCaptureStartedAnnouncement(locale: Locale) -> String {
+    "\(L("Recording hotkey.", locale: locale)) \(hotkeyCaptureHint(locale: locale))"
+}
 
 func unsupportedHotkeyMessage(locale: Locale) -> String {
     L("This key is not currently supported as a global hotkey in the native macOS app.", locale: locale)

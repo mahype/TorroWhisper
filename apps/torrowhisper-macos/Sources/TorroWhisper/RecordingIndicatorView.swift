@@ -275,14 +275,21 @@ struct RecordingIndicatorView: View {
             minimalWaveform
                 .padding(.horizontal, 14 * scale)
                 .padding(.vertical, 8 * scale)
+                // One element for the whole waveform instead of dozens of
+                // unnamed bars or paths (#115).
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(L("Audio level visualization", locale: locale))
         case .transcribing, .postProcessing:
             workingDots(color: isCancelling ? .orange : .white)
                 .help(statusDotLabel)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(statusDotLabel)
         case .done:
             Image(systemName: "checkmark")
                 .font(.system(size: 14 * scale, weight: .bold))
                 .foregroundStyle(.green)
                 .help(statusDotLabel)
+                .accessibilityLabel(statusDotLabel)
         case .error(let message):
             minimalMessage(symbol: "exclamationmark.triangle.fill", color: .red, text: message)
         case .copiedToClipboard(let message):

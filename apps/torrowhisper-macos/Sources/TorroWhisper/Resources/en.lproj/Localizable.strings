@@ -554,3 +554,28 @@
 "Test" = "Test";
 "Mutes the device for about 3 seconds." = "Mutes the device for about 3 seconds.";
 "Test finished — the device is unmuted again." = "Test finished — the device is unmuted again.";
+
+/* VoiceOver labels and announcements (#115) */
+"TorroWhisper — ready" = "TorroWhisper — ready";
+"TorroWhisper — recording" = "TorroWhisper — recording";
+"TorroWhisper — processing" = "TorroWhisper — processing";
+"TorroWhisper — error" = "TorroWhisper — error";
+"Command" = "Command";
+"Control" = "Control";
+"Option" = "Option";
+"Shift" = "Shift";
+"Space" = "Space";
+"Return" = "Return";
+"Backspace" = "Backspace";
+"Escape" = "Escape";
+"Release %@ to stop." = "Release %@ to stop.";
+"Press %@ to stop." = "Press %@ to stop.";
+"Audio level visualization" = "Audio level visualization";
+"%d milliseconds" = "%d milliseconds";
+"Choose file…" = "Choose file…";
+"Load from URL" = "Load from URL";
+"API key" = "API key";
+"Remove stored key for %@" = "Remove stored key for %@";
+"Hotkey recording field" = "Hotkey recording field";
+"Recording hotkey." = "Recording hotkey.";
+"Press the new key combination. Escape cancels, Backspace clears." = "Press the new key combination. Escape cancels, Backspace clears.";

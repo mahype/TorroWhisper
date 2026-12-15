@@ -388,6 +388,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         modelSwitchItem.title = L("Transcription model", locale: locale)
         micSwitchItem.title = L("Microphone", locale: locale)
         recentHistoryItem.title = L("Recent dictations", locale: locale)
+        // Name the submenus themselves too, so VoiceOver announces which menu
+        // opened (#115). NSMenu titles of submenus are not drawn anywhere.
+        modeMenu.title = modeSwitchItem.title
+        modelMenu.title = modelSwitchItem.title
+        micMenu.title = micSwitchItem.title
+        recentHistoryMenu.title = recentHistoryItem.title
         quitItem.title = L("Quit", locale: locale)
         checkForUpdatesItem.title = L("Check for updates…", locale: locale)
         feedbackItem.title = L("Send feedback…", locale: locale)
@@ -396,7 +402,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         rebuildMicMenu()
         rebuildRecentHistoryMenu()
         statusItemLine.title = model.bridgeError ?? L(runtime.lastStatus, locale: locale)
-        statusItem.button?.image = statusImage(recording: runtime.isRecording)
+        let iconState = MenuBarIconState.resolve(
+            isRecording: runtime.isRecording,
+            isTranscribing: runtime.isTranscribing,
+            isPostProcessing: runtime.isPostProcessing,
+            hasError: model.bridgeError != nil
+                || runtime.dictationBlockedByMissingModel
+                || model.currentDictationErrorMessage != nil
+        )
+        let iconDescription = iconState.accessibilityDescription(locale: locale)
+        statusItem.button?.image = statusImage(recording: runtime.isRecording, description: iconDescription)
+        statusItem.button?.setAccessibilityLabel(iconDescription)
         statusItem.button?.toolTip = buildStatusTooltip(runtime: runtime)
         updateRecordingIndicatorVisibility()
         refreshWindowTitles()
@@ -417,7 +433,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             announcement = L("Recording not possible. The model is missing.", locale: locale)
         } else if runtime.isRecording {
             key = "recording"
-            announcement = L("Recording started.", locale: locale)
+            // Name the stop hotkey: the floating bubble with its stop button
+            // is not reachable for VoiceOver, so the hotkey is the way out.
+            announcement = recordingStartedAnnouncement(
+                hotkey: model.hotkeyDisplayText,
+                triggerMode: model.settings.triggerMode,
+                locale: locale
+            )
         } else if runtime.isTranscribing {
             key = "transcribing"
             announcement = L("Transcribing…", locale: locale)
@@ -470,10 +492,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             hosting.rootView = MicSwitchToastView(message: message)
         }
         micSwitchToastWindow = window
-        postAccessibilityAnnouncement(message)
         positionMicSwitchToastWindow(window)
         window.alphaValue = 0
         window.orderFrontRegardless()
+        // Only once the toast is on screen, so VoiceOver does not speak about
+        // a window that does not exist yet.
+        postAccessibilityAnnouncement(message)
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.18
             window.animator().alphaValue = 1
@@ -595,7 +619,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
         let wasVisible = micProblemToastWindow?.isVisible == true
         micProblemToastWindow = window
-        postAccessibilityAnnouncement(detail.isEmpty ? title : "\(title) \(detail)")
         positionMicSwitchToastWindow(window)
         if wasVisible {
             window.alphaValue = 1
@@ -607,6 +630,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 window.animator().alphaValue = 1
             }
         }
+        // After `orderFrontRegardless()`, like the mic-switch toast.
+        postAccessibilityAnnouncement(detail.isEmpty ? title : "\(title) \(detail)")
 
         let needsAction = !actions.isEmpty
         let displayNanoseconds: UInt64 = needsAction ? 12_000_000_000 : 4_000_000_000
@@ -1139,9 +1164,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         return window
     }
 
-    private func statusImage(recording: Bool) -> NSImage? {
+    private func statusImage(recording: Bool, description: String) -> NSImage? {
         let symbolName = recording ? "megaphone.fill" : "megaphone"
-        let image = NSImage(systemSymbolName: symbolName, accessibilityDescription: "TorroWhisper")
+        let image = NSImage(systemSymbolName: symbolName, accessibilityDescription: description)
         image?.isTemplate = true
         return image
     }
