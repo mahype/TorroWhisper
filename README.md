@@ -69,6 +69,7 @@ Models are grouped into tiers — **Recommended**, **Stable**, **Experimental**,
   - **Parakeet Ultra (~630 MB)** — the default and recommended model. It is moondream's post-training of NVIDIA Parakeet TDT v3 — same 25 languages and speed, fewer recognition errors (FLEURS WER German 4.13 % → 3.61 %, English 4.25 % → 3.55 %).
   - **Parakeet Redux (~220 MB, macOS 15+)** and **Parakeet TDT v2** (English only) — experimental.
   - Parakeet TDT v3 has been removed; installations that still used it switch to Ultra and can delete the old files from a one-time notice.
+- **Cohere Transcribe 2 (~4.3 GB)** (Apple Silicon, via FluidAudio and Core ML) — experimental. In our comparison on read speech (FLEURS) it made about 40 % fewer word errors than Parakeet Ultra in German (2.6 % vs. 4.4 %) and about 27 % fewer in English (4.0 % vs. 5.5 %), but it takes about 0.7 s instead of 0.05 s for a short dictation on an M4 Max and about 3 s for one and a half minutes. 14 languages: Arabic, Chinese, Dutch, English, French, German, Greek, Italian, Japanese, Korean, Polish, Portuguese, Spanish, and Vietnamese.
 - **Whisper** ([whisper.cpp](https://github.com/ggerganov/whisper.cpp), the default on Intel) — seven optional presets: **Whisper Tiny (78 MB)**, **Base (148 MB)**, **Small (488 MB)**, **Medium (1.5 GB)**, **Large v3 Turbo Q5_0 (574 MB)**, **Large v3 Turbo (1.6 GB)**, and **Large v3 (3.1 GB)**. Live transcription while recording is available with Whisper.
 - **Cloud transcription (opt-in)** — OpenAI *GPT Transcribe* and Mistral *Voxtral Small Transcribe 3*, plus the older OpenAI models *GPT-4o Transcribe*, *GPT-4o mini Transcribe*, and *Whisper (OpenAI API)*, which OpenAI shuts down on February 26, 2027. Audio is sent to the provider only while one of these models is selected; the API key is stored in the macOS Keychain.
 - Built-in **Language Models** sheet to download, list, and delete models on demand.
@@ -216,5 +217,5 @@ It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
 without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR
 PURPOSE. The MP3 export uses LAME via `mp3lame-encoder` (LGPL-3.0). Parakeet
 Ultra (moondream, based on NVIDIA Parakeet TDT v3) is distributed under
-CC BY 4.0 and is downloaded at runtime; the Core ML integration uses FluidAudio (Apache-2.0). Other software
+CC BY 4.0 and Cohere Transcribe 2 under Apache-2.0; both are downloaded at runtime. The Core ML integration uses FluidAudio (Apache-2.0). Other software
 dependencies are permissively licensed and GPL-compatible.

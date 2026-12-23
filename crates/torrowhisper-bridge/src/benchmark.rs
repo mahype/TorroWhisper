@@ -305,7 +305,7 @@ fn normalized_words(text: &str) -> Vec<String> {
 }
 
 /// Decodes the embedded long reference clip.
-fn decode_reference_wav() -> Result<(Vec<f32>, u32), String> {
+pub(crate) fn decode_reference_wav() -> Result<(Vec<f32>, u32), String> {
     decode_wav(REFERENCE_WAV)
 }
 

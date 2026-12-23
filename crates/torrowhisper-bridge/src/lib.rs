@@ -4,10 +4,12 @@ mod audio_export;
 mod autostart;
 pub mod benchmark;
 mod cloud_transcription;
+mod cohere;
 mod diagnostics;
 #[allow(dead_code)]
 mod dictation;
 mod dictionary;
+mod fluid_runtime;
 mod focus_probe;
 mod history_store;
 mod i18n;
@@ -56,15 +58,15 @@ use llm_model_manager::LlmModelDownloadManager;
 use model_manager::ModelDownloadManager;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use torrowhisper_core::{
-    AppSettings, CustomLlmSource, CustomLlmStatusDto, DeviceDto, DiagnosticsDto, HistoryEntry,
-    LlmModelStatusDto, LlmPreset, LlmRegistryEntryDto, ModelPreset, ModelStatusDto,
-    ParakeetModelStatusDto, RecordingLevelsDto, RemoteModelBackend, RemoteModelDto,
+    AppSettings, CohereModelStatusDto, CustomLlmSource, CustomLlmStatusDto, DeviceDto,
+    DiagnosticsDto, HistoryEntry, LlmModelStatusDto, LlmPreset, LlmRegistryEntryDto, ModelPreset,
+    ModelStatusDto, ParakeetModelStatusDto, RecordingLevelsDto, RemoteModelBackend, RemoteModelDto,
     RuntimeStatusDto, StageTimingDto, StreamingTranscriptDto, TranscriptionBackend, TriggerMode,
     VoiceChatDeviceDto,
 };
 
 /// Parakeet runs only on Apple Silicon; elsewhere Whisper is recommended.
-const PARAKEET_SUPPORTED: bool = cfg!(all(target_os = "macos", target_arch = "aarch64"));
+const PARAKEET_SUPPORTED: bool = fluid_runtime::SUPPORTED;
 
 thread_local! {
     static RUNTIME: RefCell<BridgeRuntime> = RefCell::new(BridgeRuntime::new());
@@ -127,11 +129,15 @@ impl BridgeRuntime {
         });
         settings.normalize();
 
-        // Parakeet is compiled only for Apple Silicon. Keep the universal app
-        // usable on Intel Macs by migrating the unsupported default to the
-        // existing Whisper backend before the onboarding state is exposed.
+        // Parakeet and Cohere are compiled only for Apple Silicon. Keep the
+        // universal app usable on Intel Macs by migrating the unsupported
+        // engines to the existing Whisper backend before the onboarding state
+        // is exposed.
         #[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
-        if settings.transcription_backend == TranscriptionBackend::Parakeet {
+        if matches!(
+            settings.transcription_backend,
+            TranscriptionBackend::Parakeet | TranscriptionBackend::Cohere
+        ) {
             settings.transcription_backend = TranscriptionBackend::Whisper;
             if let Err(err) = settings_store::save(&settings) {
                 last_status = format!("Settings could not be saved: {err}");
@@ -147,14 +153,12 @@ impl BridgeRuntime {
             last_status = message;
         }
 
-        // On a configured installation Parakeet is prepared at launch so the
+        // On a configured installation the Core ML model is prepared at launch so the
         // first dictation is ready quickly. A fresh installation deliberately
         // waits until the user opens the onboarding transcription step; that
         // page owns the first download and communicates its progress.
-        if settings.onboarding_completed
-            && settings.transcription_backend == TranscriptionBackend::Parakeet
-        {
-            dictation.prepare_parakeet(&settings);
+        if settings.onboarding_completed {
+            dictation.prepare_fluid_model(&settings);
         }
 
         // Older versions pinned the absolute default path of the then-active
@@ -845,14 +849,17 @@ impl BridgeRuntime {
         {
             self.dictation.invalidate_model_cache();
             match self.settings.transcription_backend {
-                TranscriptionBackend::Parakeet => self.dictation.prepare_parakeet(&self.settings),
+                TranscriptionBackend::Parakeet | TranscriptionBackend::Cohere => {
+                    self.dictation.prepare_fluid_model(&self.settings);
+                }
                 TranscriptionBackend::Whisper => {
+                    self.dictation.release_fluid_model();
                     // Warm the newly selected model in the background so the
                     // next dictation doesn't pay the load cost inline (#43).
                     self.dictation.start_model_warmup(&self.settings);
                 }
                 // Cloud models have nothing to load locally.
-                TranscriptionBackend::Cloud => {}
+                TranscriptionBackend::Cloud => self.dictation.release_fluid_model(),
             }
         }
 
@@ -948,8 +955,31 @@ impl BridgeRuntime {
     }
 
     fn prepare_parakeet(&mut self) -> String {
-        self.dictation.prepare_parakeet(&self.settings);
+        self.dictation.prepare_fluid_model(&self.settings);
         "Parakeet preparation started.".to_owned()
+    }
+
+    fn cohere_status(&mut self) -> CohereModelStatusDto {
+        self.dictation.cohere_status()
+    }
+
+    /// Retries a failed preparation of Cohere Transcribe 2 (#71).
+    fn prepare_cohere(&mut self) -> String {
+        self.dictation.prepare_fluid_model(&self.settings);
+        "Cohere Transcribe 2 preparation started.".to_owned()
+    }
+
+    fn delete_cohere(&mut self) -> Result<String, String> {
+        if self.settings.transcription_backend == TranscriptionBackend::Cohere {
+            return Err(
+                "Cohere Transcribe 2 is in use. Select another transcription model first."
+                    .to_owned(),
+            );
+        }
+        self.dictation.delete_cohere()?;
+        let message = "Cohere Transcribe 2 deleted.".to_owned();
+        self.last_status = message.clone();
+        Ok(message)
     }
 
     /// Deletes the removed Parakeet TDT v3 from FluidAudio's cache, on the
@@ -2012,6 +2042,21 @@ pub extern "C" fn ow_prepare_parakeet() -> *mut c_char {
 #[unsafe(no_mangle)]
 pub extern "C" fn ow_delete_legacy_parakeet_v3() -> *mut c_char {
     response_from_result(with_runtime(BridgeRuntime::delete_legacy_parakeet_v3))
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn ow_get_cohere_status() -> *mut c_char {
+    response_ok(with_runtime_value(BridgeRuntime::cohere_status))
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn ow_prepare_cohere() -> *mut c_char {
+    response_ok(with_runtime_value(BridgeRuntime::prepare_cohere))
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn ow_delete_cohere() -> *mut c_char {
+    response_from_result(with_runtime(BridgeRuntime::delete_cohere))
 }
 
 #[unsafe(no_mangle)]

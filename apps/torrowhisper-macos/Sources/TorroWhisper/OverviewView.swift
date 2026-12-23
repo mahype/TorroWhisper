@@ -164,6 +164,9 @@ struct OverviewView: View {
         if model.settings.transcriptionBackend == .parakeet {
             return model.parakeetStatus.isReady ? .ok : .attention
         }
+        if model.settings.transcriptionBackend == .cohere {
+            return model.cohereStatus.isReady && model.languageUnsupportedByCohere == nil ? .ok : .attention
+        }
         let status = whisperStatus
         if status?.isDownloaded ?? false {
             return .ok
@@ -180,6 +183,18 @@ struct OverviewView: View {
                 return L("Loading…", locale: locale)
             }
             return L("Not downloaded", locale: locale)
+        }
+        if model.settings.transcriptionBackend == .cohere {
+            if model.languageUnsupportedByCohere != nil {
+                return L("Language not supported", locale: locale)
+            }
+            if model.cohereStatus.isReady {
+                return L("Ready", locale: locale)
+            }
+            if model.cohereStatus.isPreparing {
+                return L("Loading…", locale: locale)
+            }
+            return L(model.cohereStatus.isInstalled ? "Not yet loaded" : "Not downloaded", locale: locale)
         }
         let status = whisperStatus
         if status?.isDownloaded ?? false {

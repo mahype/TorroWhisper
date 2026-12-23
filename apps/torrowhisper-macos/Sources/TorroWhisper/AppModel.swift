@@ -11,6 +11,7 @@ final class AppModel: ObservableObject {
     @Published var modelStatus: ModelStatusDTO = .empty
     @Published var modelStatusList: [ModelStatusDTO] = []
     @Published var parakeetStatus: ParakeetModelStatusDTO = .empty
+    @Published var cohereStatus: CohereModelStatusDTO = .empty
     @Published var llmStatusList: [LlmModelStatusDTO] = []
     @Published var customLlmStatusList: [CustomLlmStatusDTO] = []
     @Published var ollamaModels: [RemoteModelDTO] = []
@@ -161,18 +162,44 @@ final class AppModel: ObservableObject {
     }
 
     var selectedLanguageCode: String {
-        TranscriptionLanguageOption.option(for: settings.transcriptionLanguage)?.code ?? "auto"
+        TranscriptionLanguageOption.option(
+            for: settings.transcriptionLanguage,
+            additional: cohereLanguageOptions
+        )?.code ?? "auto"
+    }
+
+    /// Languages of Cohere Transcribe 2; some are not in the common list.
+    private var cohereLanguageOptions: [TranscriptionLanguageOption] {
+        cohereStatus.supportedLanguages.map { TranscriptionLanguageOption(code: $0) }
+    }
+
+    /// Name of the selected language if Cohere Transcribe 2 is selected and
+    /// does not know it. Dictation is blocked then instead of producing text
+    /// in another language.
+    var languageUnsupportedByCohere: String? {
+        guard settings.transcriptionBackend == .cohere,
+              selectedLanguageCode != TranscriptionLanguageOption.automatic.code,
+              !cohereStatus.supportedLanguages.isEmpty,
+              !cohereStatus.supportedLanguages.contains(selectedLanguageCode)
+        else { return nil }
+        return TranscriptionLanguageOption(code: selectedLanguageCode).label(locale: settings.effectiveLocale)
     }
 
     var availableLanguageOptions: [TranscriptionLanguageOption] {
         let automatic = TranscriptionLanguageOption.automatic
-        let localized = TranscriptionLanguageOption.common
+        let offered = settings.transcriptionBackend == .cohere && !cohereLanguageOptions.isEmpty
+            ? cohereLanguageOptions
+            : TranscriptionLanguageOption.common
+        let localized = offered
             .filter { $0 != automatic }
             .sorted {
                 $0.label(locale: settings.effectiveLocale)
                     .localizedStandardCompare($1.label(locale: settings.effectiveLocale)) == .orderedAscending
             }
-        guard let current = TranscriptionLanguageOption.option(for: settings.transcriptionLanguage),
+        guard let current = TranscriptionLanguageOption.option(
+                  for: settings.transcriptionLanguage,
+                  additional: cohereLanguageOptions
+              ),
               current != automatic,
               !localized.contains(current)
         else {
@@ -190,6 +217,7 @@ final class AppModel: ObservableObject {
         case .parakeet: return parakeetStatus.displayLabel
         case .whisper: return settings.localModel.displayName
         case .cloud: return cloudTranscriptionLabel(settings.cloudTranscription)
+        case .cohere: return cohereStatus.displayLabel
         }
     }
 
@@ -262,6 +290,9 @@ final class AppModel: ObservableObject {
                 ? L("Ready", locale: locale)
                 : L("Not yet loaded", locale: locale)
         }
+        if settings.transcriptionBackend == .cohere {
+            return L(cohereStatus.summary, locale: locale)
+        }
         if modelStatus.isDownloading {
             return L("Downloading", locale: locale)
         }
@@ -273,6 +304,9 @@ final class AppModel: ObservableObject {
     var selectedTranscriptionSummaryText: String {
         if settings.transcriptionBackend == .parakeet {
             return "\(L(parakeetStatus.summary, locale: settings.effectiveLocale)) – ca. 630 MB"
+        }
+        if settings.transcriptionBackend == .cohere {
+            return "\(L(cohereStatus.summary, locale: settings.effectiveLocale)) – \(cohereSizeText)"
         }
         let preset = settings.localModel
         let locale = settings.effectiveLocale
@@ -307,6 +341,9 @@ final class AppModel: ObservableObject {
         let locale = settings.effectiveLocale
         if settings.transcriptionBackend == .parakeet {
             return "\(L("approx.", locale: locale)) \(Self.formatByteCount(parakeetStatus.expectedSizeBytes))"
+        }
+        if settings.transcriptionBackend == .cohere {
+            return "\(L("approx.", locale: locale)) \(cohereSizeText)"
         }
         if modelStatus.isDownloaded,
            let actual = actualModelFileSize() {
@@ -600,6 +637,10 @@ final class AppModel: ObservableObject {
         case .cloud:
             // Nothing to download; the key is checked when recording starts.
             break
+        case .cohere:
+            if !cohereStatus.isReady {
+                prepareCohere()
+            }
         }
     }
 
@@ -616,6 +657,8 @@ final class AppModel: ObservableObject {
                     return "whisper:\(self.settings.localModel.rawValue)"
                 case .cloud:
                     return self.settings.cloudTranscription.map(AppModel.cloudTranscriptionTag) ?? "cloud"
+                case .cohere:
+                    return AppModel.cohereTag
                 }
             },
             set: { selection in
@@ -630,6 +673,8 @@ final class AppModel: ObservableObject {
                     self.settings.parakeetModel = parakeet
                 } else if selection == "parakeet" {
                     self.settings.transcriptionBackend = .parakeet
+                } else if selection == AppModel.cohereTag {
+                    self.settings.transcriptionBackend = .cohere
                 } else if selection.hasPrefix("whisper:"),
                           let preset = ModelPreset(
                               rawValue: String(selection.dropFirst("whisper:".count))
@@ -714,6 +759,50 @@ final class AppModel: ObservableObject {
         return label
     }
 
+    // MARK: Cohere Transcribe 2 (#71)
+
+    nonisolated static let cohereTag = "cohere"
+
+    var cohereSizeText: String {
+        ByteCountFormatter.string(fromByteCount: Int64(cohereStatus.expectedSizeBytes), countStyle: .file)
+    }
+
+    /// "Cohere Transcribe 2 – slower than Parakeet", plus the download size
+    /// until the model is installed.
+    var cohereLabel: String {
+        let locale = settings.effectiveLocale
+        let label = "\(cohereStatus.displayLabel) – \(L("slower than Parakeet", locale: locale))"
+        return cohereStatus.isInstalled
+            ? label
+            : "\(label), \(String(format: L("%@ download", locale: locale), cohereSizeText))"
+    }
+
+    /// Makes Cohere Transcribe 2 the transcription model. The bridge downloads
+    /// and prepares it while the current Core ML model keeps transcribing.
+    func useCohere() {
+        persistTranscriptionBackendImmediately(.cohere)
+    }
+
+    func prepareCohere() {
+        do {
+            _ = try bridge.prepareCohere()
+            bridgeError = nil
+            poll()
+        } catch {
+            publish(error)
+        }
+    }
+
+    func deleteCohere() {
+        do {
+            _ = try bridge.deleteCohere()
+            bridgeError = nil
+            poll()
+        } catch {
+            publish(error)
+        }
+    }
+
     func whisperTier(_ preset: ModelPreset) -> ModelTier {
         modelStatusList.first { $0.backendModelName == preset.whisperModel }?.tier
             ?? (isRecommendedTranscriptionPreset(preset) ? .recommended : .stable)
@@ -728,6 +817,16 @@ final class AppModel: ObservableObject {
                 isEnabled: $0.isSupportedOnThisMac
             )
         }
+        let cohere = cohereStatus.isSupported
+            ? [
+                TranscriptionModelOption(
+                    tag: AppModel.cohereTag,
+                    label: cohereLabel,
+                    tier: cohereStatus.tier,
+                    isEnabled: true
+                )
+            ]
+            : []
         let whisper = availableModelPresets.map {
             TranscriptionModelOption(
                 tag: "whisper:\($0.rawValue)",
@@ -744,7 +843,7 @@ final class AppModel: ObservableObject {
                 isEnabled: $0.hasKey
             )
         }
-        return parakeet + whisper + cloud
+        return parakeet + cohere + whisper + cloud
     }
 
     /// Options grouped by tier in display order; empty tiers are left out.
@@ -1015,6 +1114,7 @@ final class AppModel: ObservableObject {
             modelStatus = try bridge.getModelStatus()
             modelStatusList = (try? bridge.getModelStatusList()) ?? []
             parakeetStatus = (try? bridge.getParakeetStatus()) ?? .empty
+            cohereStatus = (try? bridge.getCohereStatus()) ?? .empty
             llmStatusList = (try? bridge.getLlmStatusList()) ?? []
             customLlmStatusList = (try? bridge.getCustomLlmStatusList()) ?? []
             llmRegistry = (try? bridge.getLlmRegistry()) ?? []
@@ -1067,6 +1167,10 @@ final class AppModel: ObservableObject {
             }
             if let status = try? bridge.getParakeetStatus(), status != parakeetStatus {
                 parakeetStatus = status
+                changed = true
+            }
+            if let status = try? bridge.getCohereStatus(), status != cohereStatus {
+                cohereStatus = status
                 changed = true
             }
             var languageModelStateChanged = false

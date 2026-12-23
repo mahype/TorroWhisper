@@ -179,6 +179,17 @@ fn static_de(en: &str) -> Option<&'static str> {
         "No text available to paste." => "Kein Text zum Einfügen vorhanden.",
         "Dictation cancelled." => "Diktat abgebrochen.",
         "Parakeet recognized no text." => "Parakeet hat keinen Text erkannt.",
+        "Parakeet is still being prepared. Check Settings for its status." => {
+            "Parakeet wird noch vorbereitet. Den Stand siehst du in den Einstellungen."
+        }
+        "Cohere Transcribe 2 recognized no text." => "Cohere Transcribe 2 hat keinen Text erkannt.",
+        "Cohere Transcribe 2 is still being prepared. Check Settings for its status." => {
+            "Cohere Transcribe 2 wird noch vorbereitet. Den Stand siehst du in den Einstellungen."
+        }
+        "Cohere Transcribe 2 is in use. Select another transcription model first." => {
+            "Cohere Transcribe 2 wird gerade verwendet. Wähle zuerst ein anderes Transkriptionsmodell."
+        }
+        "Cohere Transcribe 2 deleted." => "Cohere Transcribe 2 gelöscht.",
         "Dictation cancelled — saved to history." => {
             "Diktat abgebrochen — in Historie gespeichert."
         }
@@ -383,6 +394,26 @@ const TEMPLATES_DE: &[(&str, &str)] = &[
         "Aufnahme blockiert: {0} wurde noch nicht heruntergeladen.",
     ),
     ("Recording blocked: {0}", "Aufnahme blockiert: {0}"),
+    (
+        "{0} is not ready yet. Check Settings for its status.",
+        "{0} ist noch nicht bereit. Den Stand siehst du in den Einstellungen.",
+    ),
+    (
+        "No audio data available for {0}.",
+        "Keine Audiodaten für {0} vorhanden.",
+    ),
+    (
+        "Cohere Transcribe 2 does not support the selected language ({0}). Choose another language or model in Settings.",
+        "Cohere Transcribe 2 unterstützt die gewählte Sprache ({0}) nicht. Wähle in den Einstellungen eine andere Sprache oder ein anderes Modell.",
+    ),
+    (
+        "Cohere Transcribe 2 could not be deleted: {0}",
+        "Cohere Transcribe 2 konnte nicht gelöscht werden: {0}",
+    ),
+    (
+        "Cohere Transcribe 2 transcription failed: {0}",
+        "Transkription mit Cohere Transcribe 2 fehlgeschlagen: {0}",
+    ),
     (
         "Whisper transcript ready. Post-processing '{0}' running.",
         "Whisper-Transkript bereit. Nachbearbeitung '{0}' läuft.",
@@ -740,6 +771,24 @@ mod tests {
         assert_eq!(
             translate(Lang::De, "Parakeet recognized no text."),
             "Parakeet hat keinen Text erkannt."
+        );
+    }
+
+    #[test]
+    fn translates_blocked_cohere_recordings() {
+        assert_eq!(
+            translate(
+                Lang::De,
+                "Recording blocked: Cohere Transcribe 2 does not support the selected language (sv). Choose another language or model in Settings."
+            ),
+            "Aufnahme blockiert: Cohere Transcribe 2 unterstützt die gewählte Sprache (sv) nicht. Wähle in den Einstellungen eine andere Sprache oder ein anderes Modell."
+        );
+        assert_eq!(
+            translate(
+                Lang::De,
+                "Recording blocked: Cohere Transcribe 2 is still being prepared. Check Settings for its status."
+            ),
+            "Aufnahme blockiert: Cohere Transcribe 2 wird noch vorbereitet. Den Stand siehst du in den Einstellungen."
         );
     }
 

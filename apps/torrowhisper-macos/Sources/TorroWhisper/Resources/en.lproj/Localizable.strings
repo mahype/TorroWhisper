@@ -584,3 +584,18 @@
 "Normal" = "Normal";
 "Extra large" = "Extra large";
 "Normal 1.0× · Large 1.5× · Extra large 2.0×. Text and dimensions of the indicator grow together; smallest text 11 pt." = "Normal 1.0× · Large 1.5× · Extra large 2.0×. Text and dimensions of the indicator grow together; smallest text 11 pt.";
+
+"slower than Parakeet" = "slower than Parakeet";
+"%@ download" = "%@ download";
+"Language not supported" = "Language not supported";
+"Large model for 14 languages, including German and English. Slower than Parakeet, no live text." = "Large model for 14 languages, including German and English. Slower than Parakeet, no live text.";
+"Live text is available with Whisper. Cohere Transcribe 2 transcribes after you stop speaking." = "Live text is available with Whisper. Cohere Transcribe 2 transcribes after you stop speaking.";
+"Cohere Transcribe 2 supports 14 languages. A set language is more reliable for short dictations than automatic detection." = "Cohere Transcribe 2 supports 14 languages. A set language is more reliable for short dictations than automatic detection.";
+"Cohere Transcribe 2 does not support %@. Choose another language or model to dictate." = "Cohere Transcribe 2 does not support %@. Choose another language or model to dictate.";
+"You can keep dictating with the current model in the meantime." = "You can keep dictating with the current model in the meantime.";
+"Cohere Transcribe 2 requires an Apple-Silicon Mac." = "Cohere Transcribe 2 requires an Apple-Silicon Mac.";
+"Cohere Transcribe 2 is being downloaded." = "Cohere Transcribe 2 is being downloaded.";
+"Cohere Transcribe 2 is being prepared for the Apple Neural Engine. The first time can take a while." = "Cohere Transcribe 2 is being prepared for the Apple Neural Engine. The first time can take a while.";
+"Cohere Transcribe 2 could not be prepared. Retry from Settings." = "Cohere Transcribe 2 could not be prepared. Retry from Settings.";
+"Cohere Transcribe 2 is ready." = "Cohere Transcribe 2 is ready.";
+"Cohere Transcribe 2 is not loaded." = "Cohere Transcribe 2 is not loaded.";

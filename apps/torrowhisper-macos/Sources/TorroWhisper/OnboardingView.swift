@@ -246,6 +246,18 @@ struct OnboardingView: View {
                         Text("Try again", bundle: .module)
                     }
                 }
+            } else if model.settings.transcriptionBackend == .cohere {
+                CohereProgressView(status: model.cohereStatus)
+                Text(L(model.cohereStatus.summary, locale: locale))
+                    .font(.caption)
+                    .foregroundStyle(.smallText)
+                if model.cohereStatus.error != nil {
+                    Button {
+                        model.prepareCohere()
+                    } label: {
+                        Text("Try again", bundle: .module)
+                    }
+                }
             } else if let status = currentWhisperStatus {
                 if status.isDownloading, let basisPoints = status.progressBasisPoints {
                     ProgressView(value: Double(basisPoints) / 10_000.0)
@@ -661,6 +673,7 @@ struct OnboardingView: View {
     private var transcriptionReady: Bool {
         switch model.settings.transcriptionBackend {
         case .parakeet: return model.parakeetStatus.isReady
+        case .cohere: return model.cohereStatus.isReady
         case .whisper: return currentWhisperStatus?.isDownloaded == true
         case .cloud:
             return model.cloudTranscriptionModels.contains {

@@ -57,6 +57,18 @@ final class BridgeClient {
         try decodeResponse(from: ow_delete_legacy_parakeet_v3())
     }
 
+    func getCohereStatus() throws -> CohereModelStatusDTO {
+        try decodeResponse(from: ow_get_cohere_status())
+    }
+
+    func prepareCohere() throws -> String {
+        try decodeResponse(from: ow_prepare_cohere())
+    }
+
+    func deleteCohere() throws -> String {
+        try decodeResponse(from: ow_delete_cohere())
+    }
+
     func startModelDownload(preset: ModelPreset?) throws -> String {
         try encodeAndCall(["preset": preset?.rawValue], function: ow_start_model_download)
     }

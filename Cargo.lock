@@ -645,8 +645,8 @@ dependencies = [
 
 [[package]]
 name = "fluidaudio-rs"
-version = "0.17.4"
-source = "git+https://github.com/mahype/fluidaudio-rs?rev=c1569ab731f61c2543dd81879e3c4b457f9a98de#c1569ab731f61c2543dd81879e3c4b457f9a98de"
+version = "0.18.8"
+source = "git+https://github.com/mahype/fluidaudio-rs?rev=ffe85b30706097f9e9c7cb7336dc543062fa6339#ffe85b30706097f9e9c7cb7336dc543062fa6339"
 dependencies = [
  "thiserror 1.0.69",
 ]
