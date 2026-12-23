@@ -35,7 +35,7 @@ struct HotkeyRecorderField: View {
                             .accessibilityHidden(true)
                         Text(displayText)
                             .font(.system(.body, design: .rounded).weight(.medium))
-                            .foregroundStyle(displayText == placeholderText ? .secondary : .primary)
+                            .foregroundStyle(displayText == placeholderText ? AnyShapeStyle(.smallText) : AnyShapeStyle(.primary))
                         Spacer(minLength: 0)
                     }
                     .padding(.horizontal, 10)

@@ -163,7 +163,7 @@ struct LanguageModelsManagerSheet: View {
                             .font(.body.weight(.medium))
                         Text(String(format: L("Parakeet Ultra replaces it. The old model still takes up about %@ on your Mac.", locale: locale), size))
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.smallText)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 8)
@@ -230,7 +230,7 @@ struct LanguageModelsManagerSheet: View {
                 }
                 Text(verbatim: "\(info.provider.displayName) · \(keyState)")
                     .font(.caption)
-                    .foregroundStyle(info.hasKey ? AnyShapeStyle(.secondary) : AnyShapeStyle(.orange))
+                    .foregroundStyle(info.hasKey ? AnyShapeStyle(.smallText) : AnyShapeStyle(.orange))
             }
 
             Spacer()
@@ -255,7 +255,7 @@ struct LanguageModelsManagerSheet: View {
                 bundle: .module
             )
             .font(.caption)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.smallText)
             .fixedSize(horizontal: false, vertical: true)
         }
 
@@ -268,12 +268,12 @@ struct LanguageModelsManagerSheet: View {
                         Text(entry.detail)
                             .font(.caption)
                             .foregroundStyle(entry.availability == .ready
-                                ? AnyShapeStyle(.secondary) : AnyShapeStyle(.orange))
+                                ? AnyShapeStyle(.smallText) : AnyShapeStyle(.orange))
                     }
                     Spacer()
                     Text("No download", bundle: .module)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.smallText)
                 }
             }
         } header: {
@@ -285,7 +285,7 @@ struct LanguageModelsManagerSheet: View {
             ForEach(llmTierGroups, id: \.tier) { group in
                 Text(group.tier.title(locale: locale))
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.smallText)
                 ForEach(group.presets) { preset in
                     llmTile(preset: preset, status: llmStatus(preset))
                         .padding(.leading, 16)
@@ -299,7 +299,7 @@ struct LanguageModelsManagerSheet: View {
             if model.settings.customLlmModels.isEmpty {
                 Text("No custom language models added yet.", bundle: .module)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.smallText)
             } else {
                 ForEach(model.settings.customLlmModels) { entry in
                     customLlmTile(entry: entry)
@@ -333,7 +333,7 @@ struct LanguageModelsManagerSheet: View {
             }
             Text("Cloud models need an API key, set under \"Cloud models & API keys\". Enabling one here only makes it selectable; it stays unavailable until a key is stored.", bundle: .module)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.smallText)
                 .fixedSize(horizontal: false, vertical: true)
         } header: {
             Text("Cloud", bundle: .module)
@@ -359,7 +359,7 @@ struct LanguageModelsManagerSheet: View {
             if model.ollamaModels.isEmpty && model.ollamaModelsError == nil {
                 Text("No model list fetched yet. A running Ollama server is required.", bundle: .module)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.smallText)
             } else {
                 ForEach(model.ollamaModels) { entry in
                     remoteModelTile(entry: entry)
@@ -389,7 +389,7 @@ struct LanguageModelsManagerSheet: View {
             if model.lmStudioModels.isEmpty && model.lmStudioModelsError == nil {
                 Text("No model list fetched yet. A running LM Studio server is required.", bundle: .module)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.smallText)
             } else {
                 ForEach(model.lmStudioModels) { entry in
                     remoteModelTile(entry: entry)
@@ -431,7 +431,7 @@ struct LanguageModelsManagerSheet: View {
                     }
                     Text(parakeetDescription(info))
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.smallText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 8)
@@ -443,12 +443,12 @@ struct LanguageModelsManagerSheet: View {
                         )
                     )
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.smallText)
                     .monospacedDigit()
                     if info.isInstalled {
                         Text("Installed", bundle: .module)
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.smallText)
                     }
                 }
             }
@@ -458,7 +458,7 @@ struct LanguageModelsManagerSheet: View {
                     ProgressView().controlSize(.small)
                     Text(String(format: L("Preparing %@ …", locale: locale), info.displayLabel))
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.smallText)
                 }
             } else if !isSelected {
                 HStack {
@@ -494,7 +494,7 @@ struct LanguageModelsManagerSheet: View {
                         .font(.body.weight(.medium))
                     Text(status?.sourceLabel ?? entry.source.summaryText)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.smallText)
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }
@@ -572,7 +572,7 @@ struct LanguageModelsManagerSheet: View {
                     .font(.body.weight(.medium))
                 Text(entry.summary)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.smallText)
                     .lineLimit(1)
             }
 
@@ -594,7 +594,7 @@ struct LanguageModelsManagerSheet: View {
                     : entry.detail)
                     .font(.caption)
                     .foregroundStyle(entry.availability == .needsApiKey
-                        ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                        ? AnyShapeStyle(.orange) : AnyShapeStyle(.smallText))
                     .lineLimit(1)
             }
 
@@ -631,7 +631,7 @@ struct LanguageModelsManagerSheet: View {
                         .font(.body.weight(.medium))
                     Text(preset.description(locale: locale))
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.smallText)
                         .lineLimit(2)
                 }
 
@@ -639,7 +639,7 @@ struct LanguageModelsManagerSheet: View {
 
                 Text(preset.downloadSizeText)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.smallText)
                     .monospacedDigit()
             }
 
@@ -658,7 +658,7 @@ struct LanguageModelsManagerSheet: View {
 
                 Text(status.map { L($0.summary, locale: locale) } ?? L("Status unknown.", locale: locale))
                     .font(.caption)
-                    .foregroundStyle(status?.isCorrupt == true ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                    .foregroundStyle(status?.isCorrupt == true ? AnyShapeStyle(.orange) : AnyShapeStyle(.smallText))
                     .lineLimit(2)
 
                 Spacer()
@@ -731,12 +731,12 @@ struct LanguageModelsManagerSheet: View {
                     }
                     Text(preset.description(locale: locale))
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.smallText)
                         .lineLimit(2)
                     if let successor = status?.successorLabel {
                         Text(String(format: L("Successor: %@", locale: locale), successor))
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.smallText)
                     }
                 }
 
@@ -744,7 +744,7 @@ struct LanguageModelsManagerSheet: View {
 
                 Text(preset.approxSizeLabel)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.smallText)
                     .monospacedDigit()
 
                 enableToggle(stableId: LlmModelRefDTO.localPreset(preset).stableId)
@@ -759,7 +759,7 @@ struct LanguageModelsManagerSheet: View {
             HStack(spacing: 10) {
                 Text(status.map { L($0.summary, locale: locale) } ?? L("Status unknown.", locale: locale))
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.smallText)
                     .lineLimit(1)
 
                 Spacer()

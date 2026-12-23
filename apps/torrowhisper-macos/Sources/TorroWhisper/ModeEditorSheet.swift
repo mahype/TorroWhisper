@@ -72,7 +72,7 @@ struct ModeEditorSheet: View {
 
                         Text(modelHintText)
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.smallText)
                             .lineLimit(2)
                             .help(modelHintText)
                     }
@@ -86,7 +86,7 @@ struct ModeEditorSheet: View {
                         .toggleStyle(.checkbox)
                         Text("Uses global word replacements for this post-processing.", bundle: .module)
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.smallText)
                             .fixedSize(horizontal: false, vertical: true)
                     }
 
@@ -231,14 +231,14 @@ struct ModeEditorSheet: View {
                            draft.pipeline[index].isAIAutocorrectionEnabled {
                             Text("Corrects spelling, grammar and punctuation.", bundle: .module)
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.smallText)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         if draft.pipeline[index].stageId == "auto_correct",
                            let unsupported = draft.pipeline[index].unsupportedAutocorrectionMode {
                             Text(String(format: L("Unsupported correction: %@. Toggle AI auto-correction to replace it.", locale: locale), unsupported))
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.smallText)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
@@ -267,7 +267,7 @@ struct ModeEditorSheet: View {
     private var pipelineHint: some View {
         Text("Steps run from top to bottom.", bundle: .module)
             .font(.caption)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.smallText)
     }
 
     private func stepEnabledBinding(_ index: Int) -> Binding<Bool> {

@@ -32,7 +32,7 @@ struct CloudModelsSheet: View {
                     Section {
                         Text(statusLine)
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.smallText)
                     }
                 }
             }
@@ -75,7 +75,7 @@ struct CloudModelsSheet: View {
                 bundle: .module
             )
             .font(.caption)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.smallText)
             .fixedSize(horizontal: false, vertical: true)
         } header: {
             Text("Model", bundle: .module)
@@ -112,9 +112,17 @@ struct CloudModelsSheet: View {
                         }
                     }
                     if keyStored[backend] == true {
-                        Text("Key stored", bundle: .module)
-                            .font(.caption2)
-                            .foregroundStyle(.green)
+                        // Green only in the check, the words carry the meaning
+                        // (docs/DESIGN.md §2, #118).
+                        Label {
+                            Text("Key stored", bundle: .module)
+                                .foregroundStyle(.smallText)
+                        } icon: {
+                            Image(systemName: "checkmark")
+                                .foregroundStyle(.green)
+                                .accessibilityHidden(true)
+                        }
+                        .font(.system(size: 11))
                     }
                 }
             }

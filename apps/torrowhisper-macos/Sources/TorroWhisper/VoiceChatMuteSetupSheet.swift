@@ -77,7 +77,7 @@ struct VoiceChatMuteSettingsSection: View {
                 LabeledContent {
                     HStack(spacing: 10) {
                         Text(deviceLabel)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.smallText)
                         Button {
                             isSettingUp = true
                         } label: {
@@ -100,7 +100,7 @@ struct VoiceChatMuteSettingsSection: View {
                 bundle: .module
             )
             .font(.caption)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.smallText)
             .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -212,7 +212,7 @@ struct VoiceChatMuteSetupSheet: View {
         if devices.isEmpty {
             Text("No input devices found.", bundle: .module)
                 .font(.callout)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.smallText)
         } else {
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(devices) { device in
@@ -248,11 +248,11 @@ struct VoiceChatMuteSetupSheet: View {
                             bundle: .module
                         )
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.smallText)
                     case .cannotMute:
                         Text("Does not support muting", bundle: .module)
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.smallText)
                     }
                 }
                 Spacer(minLength: 0)
@@ -279,20 +279,20 @@ struct VoiceChatMuteSetupSheet: View {
             case .idle:
                 Text("Mutes the device for about 3 seconds.", bundle: .module)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.smallText)
             case .running(let message):
                 ProgressView()
                     .controlSize(.small)
                 Text(message)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.smallText)
             case .finished(let message):
                 Image(systemName: "checkmark.circle.fill")
                     .foregroundStyle(.green)
                     .accessibilityHidden(true)
                 Text(message)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.smallText)
             }
         }
     }
