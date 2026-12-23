@@ -61,6 +61,10 @@ erste Release, das die Änderung enthält.
   mehr angeboten; Installationen mit v3 wechseln auf Parakeet Ultra, die alten
   Dateien lassen sich über einen einmaligen Hinweis löschen —
   [PR #104](https://github.com/mahype/TorroWhisper/pull/104)
+- **Cohere Transcribe 2 als experimentelles Transkriptionsmodell** — größer und
+  langsamer als Parakeet Ultra, gedacht für weniger Fehler auf Deutsch; nur auf
+  Apple Silicon, ohne Live-Text. Standard bleibt Parakeet Ultra —
+  [#71](https://github.com/mahype/TorroWhisper/issues/71)
 - **Abhängigkeiten aktualisiert, LLM-Helper an llama-cpp-2 0.1.161 angepasst**
   (neue Vokabular-API für Tokenisierung) —
   [PR #110](https://github.com/mahype/TorroWhisper/pull/110)
@@ -109,12 +113,6 @@ Kandidaten für die Stufe „Experimentell" im Sinne von
   Der LLM-Helper liest das Chat-Template aus der GGUF-Datei (heute fest auf das
   Gemma-Format eingestellt) —
   [#68](https://github.com/mahype/TorroWhisper/issues/68)
-- **Canary-1B-v2** — Transkription über FluidAudio, eigene Anbindung im Fork —
-  [#69](https://github.com/mahype/TorroWhisper/issues/69)
-- **Nemotron Streaming Multilingual** — Live-Transkription auf der Neural
-  Engine — [#70](https://github.com/mahype/TorroWhisper/issues/70)
-- **Cohere Transcribe** — zuerst Lizenz und Sprachen klären —
-  [#71](https://github.com/mahype/TorroWhisper/issues/71)
 - **Final-Pass: Large v3 bei langen Takes unter WER 0,05** —
   [#95](https://github.com/mahype/TorroWhisper/issues/95)
 

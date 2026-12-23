@@ -39,7 +39,7 @@ error payloads, device names, paths, or runtime/settings dumps.
 | `cue.start.deadline_wait` (ms) | Existing bounded start-cue wait; `ok=false` means timeout/disconnection, not proof that playback eventually failed. The worker can finish later under the same recording ID. |
 | Cue `callbacks`, `first_from_build_us`, `errors`, `xruns` | Output callbacks, first callback delay from build entry, and output-error counters. `callbacks=0` means no first callback was observed. Scheduled waiting and callbacks do **not** prove audible playback (`playback_verified=false`). |
 | `backend.streaming_join` (ms) | Wait for an existing live-preview worker before final inference. |
-| `backend.<engine>.total`, `backend.<engine>.call` (ms) | Final backend wrapper versus backend call: Whisper inference helper (state creation/inference-lock wait/inference), cloud request, or Parakeet runtime (model-handle lookup, FluidAudio call, normalization). `ok=false` still records elapsed time without error text. Existing successful stage timings retain resample/state/inference detail. |
+| `backend.<engine>.total`, `backend.<engine>.call` (ms) | Final backend wrapper versus backend call: Whisper inference helper (state creation/inference-lock wait/inference), cloud request, or Parakeet/Cohere through FluidAudio (call and normalization). `ok=false` still records elapsed time without error text. Existing successful stage timings retain resample/state/inference detail. |
 
 Each aggregate reports count, mean, and maximum, never a per-tick trace.
 Waveform start is idempotent. Stop invalidates queued timer tasks by generation;

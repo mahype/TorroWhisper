@@ -60,7 +60,9 @@ crates/
 │   └── src/
 │       ├── lib.rs                      # FFI entry points, runtime wiring
 │       ├── dictation.rs                # Audio capture + transcription routing
-│       ├── parakeet.rs                 # Parakeet via FluidAudio / Core ML
+│       ├── fluid_runtime.rs            # Loads/switches FluidAudio / Core ML models
+│       ├── parakeet.rs                 # Parakeet via FluidAudio
+│       ├── cohere.rs                   # Cohere Transcribe 2 via FluidAudio
 │       ├── cloud_transcription.rs      # Opt-in OpenAI/Mistral speech-to-text
 │       ├── model_manager.rs            # Whisper model download & bookkeeping
 │       ├── llm/                        # Post-processing providers, registry, Keychain
@@ -120,7 +122,7 @@ Runtime data is written to:
 - `~/Library/Application Support/com.gettorro.TorroWhisper/settings.json` (plus `history.json`)
 - `~/Library/Application Support/com.gettorro.TorroWhisper/models/*.bin` (Whisper)
 - `~/Library/Application Support/com.gettorro.TorroWhisper/llm-models/` (Gemma and custom GGUF)
-- `~/Library/Application Support/FluidAudio/Models/` (Parakeet)
+- `~/Library/Application Support/FluidAudio/Models/` (Parakeet, Cohere Transcribe 2)
 
 Deleting the settings file resets the app to a fresh-install state — handy for testing onboarding. Cloud API keys live in the macOS Keychain.
 

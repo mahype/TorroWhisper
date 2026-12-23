@@ -21,7 +21,9 @@ TorroWhisper is split into a **shared Rust core**, an **FFI bridge** that expose
 │                                                         │
 │  lib.rs          FFI entry points, BridgeRuntime        │
 │  dictation.rs    cpal capture + backend routing         │
-│  parakeet.rs     FluidAudio/Core ML transcription       │
+│  fluid_runtime   loads one FluidAudio/Core ML model     │
+│  parakeet.rs     Parakeet models (FluidAudio)           │
+│  cohere.rs       Cohere Transcribe 2 (FluidAudio)       │
 │  cloud_trans…    OpenAI/Mistral speech-to-text (opt-in) │
 │  streaming_…     live transcription while recording     │
 │  model_manager   Whisper model download & cleanup       │
@@ -70,7 +72,7 @@ Key types:
 - `AppSettings` — the root of everything the user configures.
 - `StartupBehavior` — `AskOnFirstLaunch`, `LaunchAtLogin`, `ManualLaunch`.
 - `TriggerMode` — `PushToTalk`, `Toggle`.
-- `TranscriptionBackend` — `Parakeet` (Apple-Silicon default), `Whisper` (Intel default and optional alternative), or `Cloud` (opt-in; the model is chosen in `AppSettings::cloud_transcription`).
+- `TranscriptionBackend` — `Parakeet` (Apple-Silicon default), `Cohere` (Cohere Transcribe 2, experimental, Apple Silicon only, #71), `Whisper` (Intel default and optional alternative), or `Cloud` (opt-in; the model is chosen in `AppSettings::cloud_transcription`).
 - `CloudTranscriptionProvider` — `OpenAi` and `Mistral` (the latter shares the Keychain key with Mistral post-processing). The curated models live in `CLOUD_TRANSCRIPTION_CATALOG`: *GPT Transcribe*, *Voxtral Small Transcribe 3*, *GPT-4o Transcribe*, *GPT-4o mini Transcribe*, and *Whisper (OpenAI API)*.
 - `ParakeetModel` — `Ultra` (default, recommended), `Redux` (experimental, macOS 15+), `V2` (English only, experimental). Parakeet TDT v3 was removed; a stored `v3` deserializes as `Ultra`.
 - `ModelTier` — `Recommended`, `Stable`, `Experimental`, `Deprecated` (#67). Every model enum classifies itself through a `tier()` function, so all lists in the UI group models the same way.
@@ -93,8 +95,10 @@ Module responsibilities:
 | Module | Responsibility |
 | --- | --- |
 | [lib.rs](../crates/torrowhisper-bridge/src/lib.rs) | FFI entry points, the `BridgeRuntime` aggregate that owns all subsystems |
-| [dictation.rs](../crates/torrowhisper-bridge/src/dictation.rs) | Mic capture via `cpal`, VAD-based silence detection, and routing to Parakeet, Whisper, or cloud transcription |
-| [parakeet.rs](../crates/torrowhisper-bridge/src/parakeet.rs) | Parakeet models (Ultra, Redux, TDT v2) through FluidAudio, Core ML, and the Apple Neural Engine; first-run preparation and process-lifetime state |
+| [dictation.rs](../crates/torrowhisper-bridge/src/dictation.rs) | Mic capture via `cpal`, VAD-based silence detection, and routing to Parakeet, Cohere, Whisper, or cloud transcription |
+| [fluid_runtime.rs](../crates/torrowhisper-bridge/src/fluid_runtime.rs) | Loads, switches, and releases the FluidAudio/Core ML models in the background; keeps at most one in memory outside a switch, and the previous model transcribes until the new one is ready |
+| [parakeet.rs](../crates/torrowhisper-bridge/src/parakeet.rs) | Parakeet models (Ultra, Redux, TDT v2) through FluidAudio, Core ML, and the Apple Neural Engine |
+| [cohere.rs](../crates/torrowhisper-bridge/src/cohere.rs) | Cohere Transcribe 2: language check, download progress, warm-up, transcription, and deletion |
 | [cloud_transcription.rs](../crates/torrowhisper-bridge/src/cloud_transcription.rs) | Opt-in cloud speech-to-text over the `/audio/transcriptions` endpoint of OpenAI or Mistral; a failed request is reported, never retried locally |
 | [streaming_transcription.rs](../crates/torrowhisper-bridge/src/streaming_transcription.rs) | Live transcription while recording (#41, Whisper only) |
 | [transcript_stabilizer.rs](../crates/torrowhisper-bridge/src/transcript_stabilizer.rs) | Splits live hypotheses into committed and still-revising text for the recording bubble |
@@ -172,7 +176,7 @@ The `BridgeRuntime` lives in a `thread_local! RefCell` on the bridge side. All F
 | `~/Library/Application Support/com.gettorro.TorroWhisper/history.json` | Dictation history (if enabled) |
 | `~/Library/Application Support/com.gettorro.TorroWhisper/models/` | Optional Whisper `.bin` files |
 | `~/Library/Application Support/com.gettorro.TorroWhisper/llm-models/` | Local LLM `.gguf` files (Gemma 4 presets; user-added models under `custom/`) |
-| `~/Library/Application Support/FluidAudio/Models/` | Downloaded and Core-ML-compiled Parakeet assets on Apple Silicon |
+| `~/Library/Application Support/FluidAudio/Models/` | Downloaded and Core-ML-compiled Parakeet and Cohere assets on Apple Silicon |
 | `~/Library/Application Support/torrowhisper/instance.lock` | Single-instance lock (see [DEVELOPMENT.md](DEVELOPMENT.md#running-tests)) |
 | `~/Library/Logs/TorroWhisper/torrowhisper.log` | Log file |
 | macOS Keychain | API keys for cloud providers — never in `settings.json` |

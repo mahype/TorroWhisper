@@ -83,9 +83,9 @@ are preserved either way.
    rm -rf ~/Library/Application\ Support/torrowhisper                # instance lock
    rm -rf ~/Library/Logs/TorroWhisper                                # log files
    ```
-   Parakeet models are cached by FluidAudio under
+   Parakeet models and Cohere Transcribe 2 are cached by FluidAudio under
    `~/Library/Application Support/FluidAudio/Models/` — remove the `parakeet-*`
-   folders there if no other app uses them. Cloud API keys can be removed in the
+   and `cohere-transcribe-2.0` folders there if no other app uses them. Cloud API keys can be removed in the
    app before uninstalling or with the Keychain Access app.
 5. Optional — revoke permissions under System Settings → Privacy & Security.
 
