@@ -194,7 +194,7 @@ After a raw transcript is produced, the bridge runs the **active** `ProcessingMo
 
 1. **`dictionary`** — the user's word replacements.
 2. **`auto_correct`** — optional cleanup; modes `off` and `llm` (a `spell_check` mode is a placeholder that is skipped for now).
-3. **`llm`** — applies the Mode's prompt through the resolved model provider. If the dictionary is active in the Mode, its replacement texts are added to the prompt as preferred spellings ([vocabulary.rs](../crates/torrowhisper-bridge/src/vocabulary.rs)); when the context is tight, the list is shortened, never the text.
+3. **`llm`** — applies the Mode's prompt through the resolved model provider. If the dictionary is active in the Mode, its replacement texts are added to the prompt as preferred spellings ([vocabulary.rs](../crates/torrowhisper-bridge/src/vocabulary.rs)); when the context is tight, the list is shortened, never the text. Apple Foundation Models reacts badly to any word list in the request, so there [misheard_terms.rs](../crates/torrowhisper-bridge/src/llm/misheard_terms.rs) corrects similar-looking words before the edit, asking the model yes or no per word, and puts back listed spellings the edit changed.
 
 A Mode may store its own ordered list of steps (each with `enabled` and stage config). If the list is empty, the pipeline is synthesized from the legacy fields in the order above, so the global post-processing switch keeps working. Unknown stage ids are skipped. If the pipeline fails, the raw transcript is used.
 

@@ -67,10 +67,9 @@ pub(crate) fn prompt_terms(entries: &[DictionaryEntry]) -> Vec<String> {
 /// The mode's instruction with the preferred spellings appended. Without terms
 /// it is returned unchanged.
 ///
-/// The wording was compared on Apple's on-device model and Gemma 4 E2B/E4B: with
-/// one term per line, or with the list first, they turned ordinary words into
-/// similar terms ("Herde" into "Herdr"). Check changes with the ignored test
-/// `vocabulary_on_device`.
+/// The wording was compared on Gemma 4 E2B/E4B: with one term per line, or with
+/// the list first, they turned ordinary words into similar terms ("Herde" into
+/// "Herdr"). Check changes with the ignored test `vocabulary_on_device`.
 pub(crate) fn append_to_prompt(role_prompt: &str, terms: &[String]) -> String {
     if terms.is_empty() {
         return role_prompt.to_owned();

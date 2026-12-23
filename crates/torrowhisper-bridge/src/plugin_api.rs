@@ -120,8 +120,7 @@ impl BridgeHost {
 }
 
 impl BridgeHost {
-    /// [`PluginHost::generate`] with the preferred spellings appended to
-    /// `role_prompt`, as far as they fit the model's context.
+    /// [`PluginHost::generate`] that also knows the preferred spellings.
     pub(crate) fn generate_with_vocabulary(
         &self,
         model: &LlmModelRef,
@@ -130,9 +129,7 @@ impl BridgeHost {
         user_text: &str,
         cancelled: &Arc<AtomicBool>,
     ) -> Result<String, String> {
-        let provider = llm::provider_for(model, &self.settings)?;
-        llm::generate_with_vocabulary(
-            provider.as_ref(),
+        llm::provider_for(model, &self.settings)?.generate_with_vocabulary(
             role_prompt,
             vocabulary,
             user_text,

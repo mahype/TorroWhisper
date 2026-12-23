@@ -9,9 +9,7 @@ use super::LlmProvider;
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 use super::context_budget::{self, Chunk};
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-use super::{build_system_prompt, fit_vocabulary_assumed};
-#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-use crate::vocabulary::append_to_prompt;
+use super::{build_system_prompt, misheard_terms};
 
 pub(crate) struct AppleFoundationProvider;
 
@@ -103,15 +101,25 @@ impl LlmProvider for AppleFoundationProvider {
         }
     }
 
+    /// Settles misheard terms in separate short questions. A word list in the
+    /// editing request itself makes this model start sentences in lower case or
+    /// translate them more often, however it is worded.
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-    fn fit_vocabulary<'a>(
+    fn generate_with_vocabulary(
         &self,
         role_prompt: &str,
+        vocabulary: &[String],
         user_text: &str,
-        terms: &'a [String],
-    ) -> &'a [String] {
-        fit_vocabulary_counted(role_prompt, user_text, terms)
-            .unwrap_or_else(|| fit_vocabulary_assumed(role_prompt, user_text, terms))
+        cancelled: &Arc<AtomicBool>,
+    ) -> Result<String, String> {
+        if vocabulary.is_empty() || !is_available() {
+            return self.generate(role_prompt, user_text, cancelled);
+        }
+        let corrected = misheard_terms::correct(user_text, vocabulary, |context, heard, term| {
+            !cancelled.load(Ordering::Relaxed) && is_term_meant(context, heard, term)
+        });
+        let edited = self.generate(role_prompt, &corrected, cancelled)?;
+        Ok(misheard_terms::restore(&corrected, &edited, vocabulary))
     }
 
     fn chat(
@@ -175,30 +183,22 @@ fn count_tokens(text: &str) -> Option<usize> {
     pollster::block_on(foundation_models::SystemLanguageModel::token_count(text)).ok()
 }
 
-/// Vocabulary that leaves [`plan_chunks`] enough room, with the model's own
-/// token counts. `None` when macOS reports no context size or cannot count.
+/// Asks whether `heard` stands for the dictionary term. Errors count as no.
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-fn fit_vocabulary_counted<'a>(
-    role_prompt: &str,
-    user_text: &str,
-    terms: &'a [String],
-) -> Option<&'a [String]> {
-    let context = foundation_models::SystemLanguageModel::context_size();
-    if context == 0 {
-        return None;
-    }
-    let instruction_tokens = count_tokens(&build_system_prompt(role_prompt))?;
-    let frame_tokens = count_tokens(&edit_prompt(""))?;
-    context_budget::fit_terms_to_chunks(
-        user_text,
-        context.saturating_sub(instruction_tokens + frame_tokens),
-        terms,
-        count_tokens,
-        |terms| {
-            let instructions = build_system_prompt(&append_to_prompt(role_prompt, terms));
-            Some(count_tokens(&instructions)?.saturating_sub(instruction_tokens))
-        },
+fn is_term_meant(context: &str, heard: &str, term: &str) -> bool {
+    let question = format!(
+        "Text: {context}\n\n\"{heard}\" may be ordinary words that make sense in this text, or a misheard form of the name \"{term}\". Is the name \"{term}\" meant?"
+    );
+    foundation_models::LanguageModelSession::with_instructions(
+        "You check dictated text for misheard names. Answer only yes or no.",
     )
+    .and_then(|session| {
+        // Deterministic, so a term is not corrected only now and then.
+        let options = foundation_models::GenerationOptions::new()
+            .with_sampling(foundation_models::SamplingMode::Greedy);
+        session.respond_with(&question, options)
+    })
+    .is_ok_and(|answer| answer.trim().to_lowercase().starts_with("yes"))
 }
 
 /// Splits the dictation so every request fits the model's context window.

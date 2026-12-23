@@ -19,6 +19,7 @@ mod context_budget;
 mod gemini;
 pub(crate) mod keychain;
 mod lm_studio;
+mod misheard_terms;
 mod ollama;
 mod openai_compatible;
 pub(crate) mod registry;
@@ -57,6 +58,32 @@ pub trait LlmProvider {
         user_text: &str,
         cancelled: &Arc<AtomicBool>,
     ) -> Result<String, String>;
+
+    /// [`generate`](Self::generate) that also knows the preferred spellings. By
+    /// default they are appended to the instruction. When the context is tight
+    /// the list is shortened, never the text. Without terms the request is the
+    /// same as a plain `generate`.
+    fn generate_with_vocabulary(
+        &self,
+        role_prompt: &str,
+        vocabulary: &[String],
+        user_text: &str,
+        cancelled: &Arc<AtomicBool>,
+    ) -> Result<String, String> {
+        if vocabulary.is_empty() {
+            return self.generate(role_prompt, user_text, cancelled);
+        }
+        let terms = self.fit_vocabulary(role_prompt, user_text, vocabulary);
+        if terms.len() < vocabulary.len() {
+            log::info!(
+                target: "post_processing",
+                "vocabulary shortened to {} of {} terms to fit the context",
+                terms.len(),
+                vocabulary.len()
+            );
+        }
+        self.generate(&append_to_prompt(role_prompt, terms), user_text, cancelled)
+    }
 
     /// The leading part of `terms` that fits next to `role_prompt` and
     /// `user_text`. The default keeps all of them, which suits cloud models with
@@ -108,33 +135,8 @@ pub trait LlmProvider {
     }
 }
 
-/// [`LlmProvider::generate`] with the preferred spellings appended to the
-/// instruction. When the context is tight the list is shortened, never the
-/// text. Without terms the request is the same as a plain `generate`.
-pub(crate) fn generate_with_vocabulary(
-    provider: &dyn LlmProvider,
-    role_prompt: &str,
-    vocabulary: &[String],
-    user_text: &str,
-    cancelled: &Arc<AtomicBool>,
-) -> Result<String, String> {
-    if vocabulary.is_empty() {
-        return provider.generate(role_prompt, user_text, cancelled);
-    }
-    let terms = provider.fit_vocabulary(role_prompt, user_text, vocabulary);
-    if terms.len() < vocabulary.len() {
-        log::info!(
-            target: "post_processing",
-            "vocabulary shortened to {} of {} terms to fit the context",
-            terms.len(),
-            vocabulary.len()
-        );
-    }
-    provider.generate(&append_to_prompt(role_prompt, terms), user_text, cancelled)
-}
-
 /// Context assumed for models whose real size is not known here (Ollama, LM
-/// Studio, Apple before macOS 26.4). Ollama cuts a request that does not fit
+/// Studio). Ollama cuts a request that does not fit
 /// without an error, so this is the smallest usual default.
 const ASSUMED_CONTEXT_TOKENS: usize = 4_096;
 
@@ -461,7 +463,8 @@ mod tests {
 
         fn request(&self, role: &str, terms: &[String], text: &str) -> (String, String) {
             let cancelled = Arc::new(AtomicBool::new(false));
-            generate_with_vocabulary(self, role, terms, text, &cancelled).unwrap();
+            self.generate_with_vocabulary(role, terms, text, &cancelled)
+                .unwrap();
             self.seen.borrow_mut().pop().unwrap()
         }
     }
@@ -552,10 +555,14 @@ mod tests {
         );
     }
 
-    /// Prints what on-device models make of the vocabulary, for judging by eye:
-    /// terms must be corrected where they were said and never added elsewhere.
-    /// Always tries Apple Foundation Models; `TORROWHISPER_TEST_GGUF` names a
-    /// Gemma GGUF file and `OW_LLM_HELPER` the helper binary for the local one.
+    /// Compares post-processing with and without the vocabulary on an on-device
+    /// model and prints counts per output: said terms missing, unsaid terms
+    /// added, lower-case starts, answers in English. The second set of cases was
+    /// not used to choose the wording.
+    ///
+    /// Runs Apple Foundation Models, or with `TORROWHISPER_TEST_GGUF` (a Gemma
+    /// GGUF file) and `OW_LLM_HELPER` (the helper binary) the local model.
+    /// `TORROWHISPER_TEST_REPEAT` sets the repetitions per case, default 1.
     /// `cargo test -p torrowhisper-bridge vocabulary_on_device -- --ignored --nocapture`
     #[test]
     #[ignore = "requires an on-device language model on the host"]
@@ -569,7 +576,8 @@ mod tests {
             "Mit freundlichen Grüßen",
         ];
         // (dictation, terms that were said)
-        const CASES: [(&str, &[&str]); 12] = [
+        type Case = (&'static str, &'static [&'static str]);
+        const TUNED: [Case; 8] = [
             ("träfik läuft im container", &["Traefik"]),
             (
                 "wir haben träfik vor den kubernetis cluster gestellt",
@@ -587,51 +595,64 @@ mod tests {
             ("der traffic auf der website ist gestiegen", &[]),
             ("die herde steht auf der weide hinter dem haus", &[]),
             ("kannst du mir bitte die rechnung nochmal schicken", &[]),
-            ("der herd in der küche ist kaputt", &[]),
-            ("wir brauchen ein neues design für die startseite", &[]),
+        ];
+        const HELD_OUT: [Case; 8] = [
+            ("auf dem server läuft jetzt traefig", &["Traefik"]),
+            ("cubernetes braucht mehr speicher", &["Kubernetes"]),
             (
-                "das angebot kommt von older creek design",
+                "older greek design hat vorhin angerufen",
                 &["Alder Creek Design"],
             ),
-            (
-                "hallo anna danke für deine nachricht ich melde mich morgen",
-                &[],
-            ),
+            ("Herdr zeigt drei neue meldungen", &["Herdr"]),
+            ("herr schneider ist heute nicht im haus", &[]),
+            ("das herz schlägt beim sport schneller", &[]),
+            ("der trafo im keller brummt laut", &[]),
+            ("wann fährt der nächste bus zum bahnhof", &[]),
         ];
 
-        let mut providers: Vec<(&str, Box<dyn LlmProvider>)> = Vec::new();
-        if apple_foundation::is_available() {
-            providers.push(("apple", Box::new(apple_foundation::AppleFoundationProvider)));
-        }
-        if let Ok(path) = std::env::var("TORROWHISPER_TEST_GGUF") {
-            providers.push((
-                "gguf",
-                Box::new(LocalGgufProvider::Custom {
-                    id: "test".to_owned(),
-                    name: "test".to_owned(),
-                    path: PathBuf::from(path),
-                }),
-            ));
-        }
-        let terms: Vec<String> = TERMS.iter().map(|term| (*term).to_owned()).collect();
+        let provider: Box<dyn LlmProvider> = match std::env::var("TORROWHISPER_TEST_GGUF") {
+            Ok(path) => Box::new(LocalGgufProvider::Custom {
+                id: "test".to_owned(),
+                name: "test".to_owned(),
+                path: PathBuf::from(path),
+            }),
+            Err(_) if apple_foundation::is_available() => {
+                Box::new(apple_foundation::AppleFoundationProvider)
+            }
+            Err(_) => return eprintln!("no on-device model available, skipping"),
+        };
+        let repeat = std::env::var("TORROWHISPER_TEST_REPEAT")
+            .ok()
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(1);
+        let terms = TERMS.map(str::to_owned);
         let role = torrowhisper_core::ProcessingMode::cleanup().prompt;
         let cancelled = Arc::new(AtomicBool::new(false));
-        for (name, provider) in providers {
-            for (text, said) in CASES {
-                let run = |terms: &[String]| {
-                    generate_with_vocabulary(provider.as_ref(), &role, terms, text, &cancelled)
-                };
-                let with = run(&terms);
-                let ok = with.as_ref().is_ok_and(|out| {
-                    TERMS.iter().all(|term| match said.contains(term) {
-                        true => out.contains(term),
-                        false => !out.to_lowercase().contains(&term.to_lowercase()),
-                    })
-                });
+        for (set, cases) in [("tuned", TUNED), ("held out", HELD_OUT)] {
+            for (label, vocabulary) in [("without", &[][..]), ("with", &terms[..])] {
+                let (mut total, mut missing, mut added, mut lower, mut english) = (0, 0, 0, 0, 0);
+                let started = std::time::Instant::now();
+                for (text, said) in cases {
+                    for _ in 0..repeat {
+                        let out = provider
+                            .generate_with_vocabulary(&role, vocabulary, text, &cancelled)
+                            .expect("the model answers");
+                        eprintln!("  {label} | {text} | {out}");
+                        total += 1;
+                        missing += usize::from(said.iter().any(|term| !out.contains(term)));
+                        added += usize::from(TERMS.iter().any(|term| {
+                            !said.contains(term)
+                                && out.to_lowercase().contains(&term.to_lowercase())
+                        }));
+                        lower += usize::from(out.starts_with(char::is_lowercase));
+                        english += usize::from(out.to_lowercase().split_whitespace().any(|word| {
+                            ["the", "and", "is", "are", "i", "we", "you", "please"].contains(&word)
+                        }));
+                    }
+                }
                 eprintln!(
-                    "{name} {} | {text}\n    without: {:?}\n    with:    {with:?}",
-                    if ok { "ok  " } else { "MISS" },
-                    run(&[])
+                    "RESULT {set}, {label} vocabulary: {total} outputs, missing {missing}, added {added}, lower-case start {lower}, English {english}, {:.2}s each",
+                    started.elapsed().as_secs_f32() / total as f32
                 );
             }
         }
