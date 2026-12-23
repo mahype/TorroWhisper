@@ -245,6 +245,13 @@ final class AppModel: ObservableObject {
         return postProcessingChoiceLabel(postProcessingChoiceBinding.wrappedValue)
     }
 
+    /// Hint below the picker when the selected cloud model is outdated or gone.
+    var selectedPostProcessingNotice: String? {
+        guard let selected = settings.activePostProcessingModel else { return nil }
+        return llmRegistry.first { $0.modelRef == selected }?
+            .lifecycleNotice(locale: settings.effectiveLocale)
+    }
+
     var availableRegistryPostProcessingModels: [LlmRegistryEntryDTO] {
         let current = settings.activePostProcessingModel
         return llmRegistry.filter { entry in

@@ -102,19 +102,22 @@ zusammengebaut in `crates/torrowhisper-bridge/src/llm/registry.rs`. Sie enthält
   = E2B/E4B/12B) plus die veralteten Q4_K_M-Presets (`LlmPreset::Small/Medium/Large`).
 - **Eigene GGUF-Modelle** — alles aus `AppSettings.custom_llm_models`.
 - **Cloud-Modelle** — kuratierte Defaults pro Anbieter (Claude, GPT, Mistral,
-  DeepSeek, Grok, Gemini).
+  DeepSeek, Grok, Gemini) aus `llm/cloud_catalog.rs`. Veraltete und abgeschaltete
+  Modelle erscheinen nur, wenn sie gewählt oder freigegeben sind.
 
 Jeder Eintrag ist ein `LlmRegistryEntryDto`
 (`crates/torrowhisper-core/src/lib.rs`):
 
 | Feld | Bedeutung |
 |------|-----------|
-| `stable_id` | Kanonisches Auswahl-Token, z. B. `local_preset:MediumQat`, `anthropic:claude-opus-4-8`. |
+| `stable_id` | Kanonisches Auswahl-Token, z. B. `local_preset:MediumQat`, `anthropic:claude-haiku-5-5`. |
 | `model_ref` | Backend-konkrete Referenz (`LlmModelRef`) — wird an `chat`/`generate` übergeben. |
 | `backend_kind` | Taxonomie (`LocalGguf`, `Ollama`, `OpenAi`, `Anthropic`, `Gemini`, …). |
-| `display_name` | Anzeigename, z. B. „Gemma 4 E4B (5.2 GB)“, „Claude Sonnet 4.6“. |
+| `display_name` | Anzeigename, z. B. „Gemma 4 E4B (5.2 GB)“, „Claude Sonnet 5.6“. |
 | `detail` | Zweite Zeile: Größe / Quant / „Cloud · needs API key“. |
 | `availability` | Siehe Tabelle unten. |
+| `lifecycle` | Lebenszyklus beim Anbieter: `Current`, `Outdated` (läuft noch, wird nicht mehr neu angeboten), `Retired` (nicht mehr angeboten). |
+| `shutdown_date` | Angekündigter Abschalttermin (`YYYY-MM-DD`) eines veralteten Modells, sonst `None`. |
 | `progress_basis_points` | Download-Fortschritt 0..=10000 (nur bei `Downloading`). |
 
 ### Verfügbarkeit (`LlmAvailability`)
@@ -126,6 +129,7 @@ Jeder Eintrag ist ein `LlmRegistryEntryDto`
 | `Downloading` | Download läuft (`progress_basis_points`). | ❌ |
 | `Corrupt` | Lokale Datei besteht den GGUF-Integritätscheck nicht. | ❌ |
 | `NeedsApiKey` | Cloud-Backend ohne hinterlegten API-Key. | ❌ (erst Key) |
+| `Unavailable` | U. a. Cloud-Modell, das der Anbieter nicht mehr anbietet (`lifecycle: Retired`); `chat`/`generate` liefern dann einen Fehler, ohne eine Anfrage zu senden. | ❌ |
 
 **Empfehlung:** Für ein Auswahl-Menü `available_models()` nehmen und den Status
 anzeigen (Nicht-`Ready` markieren oder ausgrauen). Soll nur das Lauffähige

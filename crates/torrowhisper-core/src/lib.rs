@@ -1006,6 +1006,19 @@ pub enum LlmAvailability {
     Unavailable,
 }
 
+/// Where a registry model stands in its vendor's life cycle.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum LlmModelLifecycle {
+    #[default]
+    Current,
+    /// Superseded, only listed because the user selected or enabled it. The
+    /// vendor still serves it.
+    Outdated,
+    /// The vendor no longer serves it; requests are refused locally.
+    Retired,
+}
+
 /// One entry in the unified model registry that the UI and plugins query.
 /// Post-processing picks a model from this single list, so a model that is
 /// already downloaded is offered once and reused — never re-downloaded.
@@ -1025,6 +1038,11 @@ pub struct LlmRegistryEntryDto {
     /// true toggle state.
     #[serde(default)]
     pub enabled: bool,
+    #[serde(default)]
+    pub lifecycle: LlmModelLifecycle,
+    /// Announced shutdown date (`YYYY-MM-DD`) of an outdated model.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shutdown_date: Option<String>,
     /// Download progress in basis points (0..=10000) when downloading.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub progress_basis_points: Option<u16>,

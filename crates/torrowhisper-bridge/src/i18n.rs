@@ -296,6 +296,10 @@ fn static_de(en: &str) -> Option<&'static str> {
         "LM Studio response contained no processed text." => {
             "LM-Studio-Antwort enthielt keinen verarbeiteten Text."
         }
+        "Anthropic declined to process this text." => {
+            "Anthropic hat die Verarbeitung dieses Textes abgelehnt."
+        }
+        "Anthropic response was cut off." => "Die Antwort von Anthropic war abgeschnitten.",
 
         // Diagnostics
         "Diagnostics loading." => "Diagnose wird geladen.",
@@ -368,6 +372,15 @@ const TEMPLATES_DE: &[(&str, &str)] = &[
     (
         "Cloud transcription is unavailable right now (HTTP {0}).",
         "Cloud-Transkription ist gerade nicht verfügbar (HTTP {0}).",
+    ),
+    // Post-processing with cloud language models
+    (
+        "Post-processing '{0}' via {1} failed. Using raw transcript. {2}",
+        "Nachbearbeitung „{0}“ über {1} fehlgeschlagen. Unbearbeiteter Text wird verwendet. {2}",
+    ),
+    (
+        "{0} is no longer offered by {1}. Choose another language model in Settings.",
+        "{0} wird von {1} nicht mehr angeboten. Wähle in den Einstellungen ein anderes Sprachmodell.",
     ),
     // Recording lifecycle
     (
@@ -680,6 +693,17 @@ mod tests {
                 format!("{provider} hat die Transkriptionsanfrage abgelehnt (HTTP 400).")
             );
         }
+    }
+
+    #[test]
+    fn retired_language_model_message_is_translated() {
+        assert_eq!(
+            translate(
+                Lang::De,
+                "Post-processing 'E-Mail' via Gemini failed. Using raw transcript. Gemini 2.5 Pro is no longer offered by Google. Choose another language model in Settings."
+            ),
+            "Nachbearbeitung „E-Mail“ über Gemini fehlgeschlagen. Unbearbeiteter Text wird verwendet. Gemini 2.5 Pro wird von Google nicht mehr angeboten. Wähle in den Einstellungen ein anderes Sprachmodell."
+        );
     }
 
     #[test]

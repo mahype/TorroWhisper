@@ -732,10 +732,23 @@ struct SettingsView: View {
                         .tag(Optional<LlmModelRefDTO>.none)
                 }
                 ForEach(model.availableRegistryPostProcessingModels) { entry in
-                    Text(entry.displayName).tag(Optional(entry.modelRef))
+                    Text(entry.pickerLabel(locale: locale)).tag(Optional(entry.modelRef))
                 }
             } label: {
                 Text("Language model", bundle: .module)
+            }
+
+            if let notice = model.selectedPostProcessingNotice {
+                Label {
+                    Text(notice)
+                        .foregroundStyle(.smallText)
+                        .fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                        .accessibilityHidden(true)
+                }
+                .font(.caption)
             }
 
             Button {

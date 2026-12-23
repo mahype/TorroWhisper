@@ -606,3 +606,10 @@
 "Normal" = "Normal";
 "Extra large" = "Sehr groß";
 "Normal 1.0× · Large 1.5× · Extra large 2.0×. Text and dimensions of the indicator grow together; smallest text 11 pt." = "Normal 1,0× · Groß 1,5× · Sehr groß 2,0×. Schrift und Maße der Anzeige wachsen gemeinsam; Mindestschrift 11 pt.";
+
+/* Outdated and retired cloud language models (#133) */
+"outdated" = "veraltet";
+"no longer offered" = "nicht mehr angeboten";
+"Outdated. Still works, but newer models are available." = "Veraltet. Funktioniert noch, es gibt aber neuere Modelle.";
+"Outdated. The provider shuts it down on %@. Choose a newer model before then." = "Veraltet. Der Anbieter schaltet es am %@ ab. Wähle vorher ein neueres Modell.";
+"No longer offered by the provider. Dictations are inserted without post-processing until you choose another model." = "Vom Anbieter nicht mehr angeboten. Diktate werden ohne Nachbearbeitung eingefügt, bis du ein anderes Modell wählst.";
