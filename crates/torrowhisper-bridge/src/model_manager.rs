@@ -197,7 +197,7 @@ pub fn cleanup_partial_downloads() -> usize {
 
 /// Free space on the volume holding `path` (longest matching mount point).
 pub fn free_disk_space_for(path: &Path) -> Option<u64> {
-    let disks = sysinfo::Disks::new_with_refreshed_list();
+    let disks = sysinfo::Disks::new_with_refreshed_list().ok()?;
     disks
         .iter()
         .filter(|disk| path.starts_with(disk.mount_point()))
