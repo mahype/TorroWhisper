@@ -11,13 +11,13 @@
 //! Both providers take the same upload but differ in how language and
 //! vocabulary are passed; [`RequestDialect`] picks the fields per model.
 
-use std::collections::HashSet;
 use std::time::Duration;
 
 use serde_json::Value;
 use torrowhisper_core::{CloudTranscriptionModel, CloudTranscriptionProvider};
 
 use crate::llm::{USER_AGENT, build_http_client_with_timeout, keychain};
+use crate::vocabulary::{flatten_line, list_terms};
 
 /// Upper bound for one upload plus transcription. A minute of 16 kHz mono WAV
 /// is about 1.9 MB, so this is generous for dictation-sized takes.
@@ -26,14 +26,6 @@ const TRANSCRIBE_TIMEOUT: Duration = Duration::from_secs(60);
 /// Dictionary terms passed as the `prompt` field. Whisper-family models read
 /// roughly the first 224 tokens of a prompt; 800 characters stays well inside.
 const PROMPT_MAX_CHARS: usize = 800;
-
-/// Upper bound for vocabulary sent as a list (`keywords[]`, `context_bias`).
-/// Mistral counts the entries against the model context together with the
-/// audio and rejects the whole request when it overflows; OpenAI documents no
-/// limit. Keywords are meant to be short, literal terms, so long dictionary
-/// replacements (text snippets) are left out instead of being cut.
-const VOCABULARY_MAX_TERMS: usize = 100;
-const VOCABULARY_MAX_TERM_CHARS: usize = 80;
 
 const BOUNDARY: &str = "torrowhisper-boundary-7f3a9c2e";
 
@@ -207,12 +199,12 @@ fn multipart_body(
         RequestDialect::OpenAiNoHint => {}
         RequestDialect::OpenAiKeywords => {
             // OpenAI rejects the whole request for `<`, `>`, CR or LF in a keyword.
-            for term in vocabulary_terms(options.vocabulary, &['<', '>']) {
+            for term in list_terms(options.vocabulary, &['<', '>']) {
                 push_text_field(&mut body, "keywords[]", &term);
             }
         }
         RequestDialect::MistralContextBias => {
-            for term in vocabulary_terms(options.vocabulary, &[]) {
+            for term in list_terms(options.vocabulary, &[]) {
                 push_text_field(&mut body, "context_bias", &term);
             }
         }
@@ -227,30 +219,6 @@ fn multipart_body(
     body.extend_from_slice(wav);
     body.extend_from_slice(format!("\r\n--{BOUNDARY}--\r\n").as_bytes());
     body
-}
-
-/// Vocabulary as single-line list entries: line breaks flattened, `forbidden`
-/// characters removed, empty, overlong and duplicate terms dropped, capped at
-/// [`VOCABULARY_MAX_TERMS`].
-fn vocabulary_terms(vocabulary: &[String], forbidden: &[char]) -> Vec<String> {
-    let mut seen = HashSet::new();
-    vocabulary
-        .iter()
-        .map(|term| {
-            let cleaned: String = flatten_line(term)
-                .chars()
-                .filter(|c| !forbidden.contains(c))
-                .collect();
-            cleaned.split_whitespace().collect::<Vec<_>>().join(" ")
-        })
-        .filter(|term| !term.is_empty() && term.chars().count() <= VOCABULARY_MAX_TERM_CHARS)
-        .filter(|term| seen.insert(term.to_lowercase()))
-        .take(VOCABULARY_MAX_TERMS)
-        .collect()
-}
-
-fn flatten_line(text: &str) -> String {
-    text.replace(['\r', '\n'], " ")
 }
 
 fn push_text_field(body: &mut Vec<u8>, name: &str, value: &str) {
@@ -299,6 +267,7 @@ pub(crate) fn describe_http_error(provider: CloudTranscriptionProvider, status: 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::vocabulary::{VOCABULARY_MAX_TERM_CHARS, VOCABULARY_MAX_TERMS};
 
     #[test]
     fn wav_header_describes_16khz_mono_pcm16() {

@@ -7,9 +7,9 @@ use std::sync::{
 
 use super::LlmProvider;
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-use super::build_system_prompt;
-#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 use super::context_budget::{self, Chunk};
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+use super::{build_system_prompt, misheard_terms};
 
 pub(crate) struct AppleFoundationProvider;
 
@@ -101,6 +101,27 @@ impl LlmProvider for AppleFoundationProvider {
         }
     }
 
+    /// Settles misheard terms in separate short questions. A word list in the
+    /// editing request itself makes this model start sentences in lower case or
+    /// translate them more often, however it is worded.
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    fn generate_with_vocabulary(
+        &self,
+        role_prompt: &str,
+        vocabulary: &[String],
+        user_text: &str,
+        cancelled: &Arc<AtomicBool>,
+    ) -> Result<String, String> {
+        if vocabulary.is_empty() || !is_available() {
+            return self.generate(role_prompt, user_text, cancelled);
+        }
+        let corrected = misheard_terms::correct(user_text, vocabulary, |context, heard, term| {
+            !cancelled.load(Ordering::Relaxed) && is_term_meant(context, heard, term)
+        });
+        let edited = self.generate(role_prompt, &corrected, cancelled)?;
+        Ok(misheard_terms::restore(&corrected, &edited, vocabulary))
+    }
+
     fn chat(
         &self,
         system_prompt: &str,
@@ -157,6 +178,29 @@ fn edit_chunk(instructions: &str, text: &str) -> Result<String, String> {
         .map_err(|err| format!("Apple Foundation Models failed: {err}"))
 }
 
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+fn count_tokens(text: &str) -> Option<usize> {
+    pollster::block_on(foundation_models::SystemLanguageModel::token_count(text)).ok()
+}
+
+/// Asks whether `heard` stands for the dictionary term. Errors count as no.
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+fn is_term_meant(context: &str, heard: &str, term: &str) -> bool {
+    let question = format!(
+        "Text: {context}\n\n\"{heard}\" may be ordinary words that make sense in this text, or a misheard form of the name \"{term}\". Is the name \"{term}\" meant?"
+    );
+    foundation_models::LanguageModelSession::with_instructions(
+        "You check dictated text for misheard names. Answer only yes or no.",
+    )
+    .and_then(|session| {
+        // Deterministic, so a term is not corrected only now and then.
+        let options = foundation_models::GenerationOptions::new()
+            .with_sampling(foundation_models::SamplingMode::Greedy);
+        session.respond_with(&question, options)
+    })
+    .is_ok_and(|answer| answer.trim().to_lowercase().starts_with("yes"))
+}
+
 /// Splits the dictation so every request fits the model's context window.
 ///
 /// Budget per chunk: context size minus instructions and the prompt frame,
@@ -176,11 +220,8 @@ fn plan_chunks(instructions: &str, user_text: &str) -> Vec<Chunk> {
     if context == 0 {
         return whole();
     }
-    let count = |text: &str| -> Option<usize> {
-        pollster::block_on(foundation_models::SystemLanguageModel::token_count(text)).ok()
-    };
     let (Some(instruction_tokens), Some(frame_tokens)) =
-        (count(instructions), count(&edit_prompt("")))
+        (count_tokens(instructions), count_tokens(&edit_prompt("")))
     else {
         return whole();
     };
@@ -188,7 +229,7 @@ fn plan_chunks(instructions: &str, user_text: &str) -> Vec<Chunk> {
     if budget == 0 {
         return whole();
     }
-    context_budget::split_to_fit(user_text, budget, count).unwrap_or_else(whole)
+    context_budget::split_to_fit(user_text, budget, count_tokens).unwrap_or_else(whole)
 }
 
 #[cfg(all(test, target_os = "macos", target_arch = "aarch64"))]

@@ -119,6 +119,25 @@ impl BridgeHost {
     }
 }
 
+impl BridgeHost {
+    /// [`PluginHost::generate`] that also knows the preferred spellings.
+    pub(crate) fn generate_with_vocabulary(
+        &self,
+        model: &LlmModelRef,
+        role_prompt: &str,
+        vocabulary: &[String],
+        user_text: &str,
+        cancelled: &Arc<AtomicBool>,
+    ) -> Result<String, String> {
+        llm::provider_for(model, &self.settings)?.generate_with_vocabulary(
+            role_prompt,
+            vocabulary,
+            user_text,
+            cancelled,
+        )
+    }
+}
+
 impl PluginHost for BridgeHost {
     fn available_models(&self) -> Vec<LlmRegistryEntryDto> {
         llm::registry::build_static(&self.settings)

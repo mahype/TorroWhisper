@@ -33,7 +33,7 @@ use torrowhisper_core::LlmPreset;
 use crate::llm_model_manager::default_llm_model_path;
 
 const HELPER_BINARY_NAME: &str = "torrowhisper-llm-helper";
-const CUSTOM_CONTEXT_SIZE: u32 = 2_048;
+pub(crate) const CUSTOM_CONTEXT_SIZE: u32 = 2_048;
 /// Hard ceiling for one generation including a cold model load. The user can
 /// always cancel earlier; this only protects against a wedged helper.
 const GENERATION_TIMEOUT: Duration = Duration::from_secs(300);

@@ -38,6 +38,7 @@ mod streaming_transcription;
 #[allow(dead_code)]
 mod text_inserter;
 mod transcript_stabilizer;
+mod vocabulary;
 mod voice_chat_mute;
 
 use std::{

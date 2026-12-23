@@ -84,7 +84,7 @@ Models are grouped into tiers — **Recommended**, **Stable**, **Experimental**,
 - **Cloud language models (opt-in)** — Anthropic, OpenAI, Mistral, DeepSeek, Grok (xAI), and Google Gemini, with API keys stored in the macOS Keychain.
 - **Per-Mode model choice** — a single Mode can use a different model than the global default.
 - **Processing steps** — each Mode runs an ordered pipeline: **dictionary** replacements, optional **auto-correct**, then the language-model pass. Steps can be switched on and off per Mode.
-- **Dictionary** — your own word replacements (e.g. "git hub" → "GitHub"), applied before any language model sees the text.
+- **Dictionary** — your own word replacements (e.g. "git hub" → "GitHub"), applied before any language model sees the text. The language model also gets the spellings, so it can keep them and correct similar-sounding variants.
 
 ### Recording UX
 
