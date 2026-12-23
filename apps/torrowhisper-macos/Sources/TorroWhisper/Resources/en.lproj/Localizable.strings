@@ -584,3 +584,10 @@
 "Normal" = "Normal";
 "Extra large" = "Extra large";
 "Normal 1.0× · Large 1.5× · Extra large 2.0×. Text and dimensions of the indicator grow together; smallest text 11 pt." = "Normal 1.0× · Large 1.5× · Extra large 2.0×. Text and dimensions of the indicator grow together; smallest text 11 pt.";
+
+/* Outdated and retired cloud language models (#133) */
+"outdated" = "outdated";
+"no longer offered" = "no longer offered";
+"Outdated. Still works, but newer models are available." = "Outdated. Still works, but newer models are available.";
+"Outdated. The provider shuts it down on %@. Choose a newer model before then." = "Outdated. The provider shuts it down on %@. Choose a newer model before then.";
+"No longer offered by the provider. Dictations are inserted without post-processing until you choose another model." = "No longer offered by the provider. Dictations are inserted without post-processing until you choose another model.";

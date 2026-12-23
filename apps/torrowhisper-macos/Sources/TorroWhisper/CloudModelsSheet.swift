@@ -52,10 +52,13 @@ struct CloudModelsSheet: View {
 
     /// Models offered for post-processing: the app-wide enabled set the user
     /// curated in the language-models manager (empty = show all, so this is never
-    /// empty on a fresh install).
+    /// empty on a fresh install). A model its provider no longer offers only
+    /// shows up while it is the selected one.
     private var selectableRegistry: [LlmRegistryEntryDTO] {
-        let enabled = registry.filter { $0.enabled }
-        return enabled.isEmpty ? registry : enabled
+        let current = model.settings.activePostProcessingModel
+        let usable = registry.filter { $0.lifecycle != .retired || $0.modelRef == current }
+        let enabled = usable.filter { $0.enabled || $0.modelRef == current }
+        return enabled.contains { $0.enabled } ? enabled : usable
     }
 
     private var modelSection: some View {
@@ -154,6 +157,8 @@ struct CloudModelsSheet: View {
     // MARK: - Helpers
 
     private func entryLabel(_ entry: LlmRegistryEntryDTO) -> String {
+        let name = entry.pickerLabel(locale: locale)
+        if entry.lifecycle == .retired { return name }
         let suffix: String
         switch entry.availability {
         case .ready: suffix = ""
@@ -163,7 +168,7 @@ struct CloudModelsSheet: View {
         case .corrupt: suffix = " · " + L("damaged", locale: locale)
         case .unavailable: suffix = " · " + L("unavailable", locale: locale)
         }
-        return "\(entry.displayName)\(suffix)"
+        return "\(name)\(suffix)"
     }
 
     private func stableId(of ref: LlmModelRefDTO?) -> String? {

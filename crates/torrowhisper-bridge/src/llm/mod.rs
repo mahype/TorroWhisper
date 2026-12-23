@@ -9,6 +9,7 @@
 
 mod anthropic;
 mod apple_foundation;
+mod cloud_catalog;
 // Only Apple's on-device model needs chunking so far; other targets compile
 // it for the unit tests alone.
 #[cfg_attr(

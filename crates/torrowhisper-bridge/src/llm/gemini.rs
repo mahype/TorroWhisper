@@ -8,6 +8,9 @@ use std::sync::{Arc, atomic::AtomicBool};
 
 use serde_json::{Value, json};
 
+use torrowhisper_core::LlmBackendKind;
+
+use super::cloud_catalog::{self, Thinking};
 use super::{LlmProvider, USER_AGENT, build_http_client, build_system_prompt};
 
 const API_BASE: &str = "https://generativelanguage.googleapis.com/v1beta/models";
@@ -26,8 +29,30 @@ impl GeminiProvider {
     }
 }
 
+/// Builds the `generateContent` body. Gemini 3 and later cannot switch thinking
+/// off; `MINIMAL` is the lowest level ("little to no thinking"). Sampling
+/// parameters are deprecated there and never sent (docs checked on 2026-12-23,
+/// links in [`cloud_catalog`]).
+fn request_body(thinking: Thinking, system_message: &str, user_text: &str) -> Value {
+    let mut body = json!({
+        "systemInstruction": { "parts": [{ "text": system_message }] },
+        "contents": [
+            { "role": "user", "parts": [{ "text": user_text }] },
+        ]
+    });
+    match thinking {
+        Thinking::Unset => {}
+        Thinking::Off | Thinking::Lowest => {
+            body["generationConfig"] = json!({ "thinkingConfig": { "thinkingLevel": "MINIMAL" } });
+        }
+    }
+    body
+}
+
 impl GeminiProvider {
     fn complete(&self, system_message: &str, user_text: &str) -> Result<String, String> {
+        let backend = LlmBackendKind::Gemini;
+        let thinking = cloud_catalog::thinking_for_request(backend, &self.model_name)?;
         let client = build_http_client()?;
         let url = format!("{API_BASE}/{}:generateContent", self.model_name);
 
@@ -35,22 +60,17 @@ impl GeminiProvider {
             .post(&url)
             .header(reqwest::header::USER_AGENT, USER_AGENT)
             .header("x-goog-api-key", &self.api_key)
-            .json(&json!({
-                "systemInstruction": { "parts": [{ "text": system_message }] },
-                "contents": [
-                    { "role": "user", "parts": [{ "text": user_text }] },
-                ]
-            }))
+            .json(&request_body(thinking, system_message, user_text))
             .send()
             .map_err(|err| format!("Gemini request could not be started: {err}"))?;
 
         let status = response.status();
+        if !status.is_success() {
+            return Err(cloud_catalog::http_error(backend, &self.model_name, status));
+        }
         let value: Value = response
             .json()
             .map_err(|err| format!("Gemini response could not be read: {err}"))?;
-        if !status.is_success() {
-            return Err(format!("Gemini returned HTTP {status}."));
-        }
 
         parse_generate_content(&value)
     }
@@ -112,6 +132,32 @@ mod tests {
             }]
         });
         assert_eq!(parse_generate_content(&body).unwrap(), "cleaned text");
+    }
+
+    #[test]
+    fn current_models_use_minimal_thinking() {
+        for model in ["gemini-3.5-flash-lite", "gemini-helium"] {
+            let thinking =
+                cloud_catalog::thinking_for_request(LlmBackendKind::Gemini, model).unwrap();
+            assert_eq!(
+                request_body(thinking, "system", "text"),
+                json!({
+                    "systemInstruction": { "parts": [{ "text": "system" }] },
+                    "contents": [{ "role": "user", "parts": [{ "text": "text" }] }],
+                    "generationConfig": { "thinkingConfig": { "thinkingLevel": "MINIMAL" } },
+                })
+            );
+        }
+    }
+
+    /// Google would answer these IDs with a different model.
+    #[test]
+    fn retired_models_fail_without_a_request() {
+        for model in ["gemini-2.5-flash", "gemini-2.5-pro"] {
+            let provider = GeminiProvider::new(model.to_owned(), "test-key".to_owned());
+            let err = provider.complete("system", "text").unwrap_err();
+            assert!(err.contains("no longer offered by Google"), "{err}");
+        }
     }
 
     #[test]

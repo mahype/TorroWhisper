@@ -1027,6 +1027,14 @@ enum LlmModelRefDTO: Codable, Hashable {
     }
 }
 
+/// Vendor life cycle of a registry model. Raw values match Rust
+/// `LlmModelLifecycle`.
+enum LlmModelLifecycle: String, Codable, Hashable {
+    case current
+    case outdated
+    case retired
+}
+
 struct LlmRegistryEntryDTO: Codable, Hashable, Identifiable {
     var stableId: String
     var modelRef: LlmModelRefDTO
@@ -1038,9 +1046,53 @@ struct LlmRegistryEntryDTO: Codable, Hashable, Identifiable {
     /// `LlmRegistryEntryDto.enabled`). Literal toggle state; pickers apply the
     /// "empty curation = show all" fallback themselves.
     var enabled: Bool = false
+    var lifecycle: LlmModelLifecycle = .current
+    /// Announced shutdown date (`YYYY-MM-DD`) of an outdated model.
+    var shutdownDate: String?
     var progressBasisPoints: UInt16?
 
     var id: String { stableId }
+
+    /// Name for pickers: "GPT-4o (outdated)".
+    func pickerLabel(locale: Locale) -> String {
+        switch lifecycle {
+        case .current: return displayName
+        case .outdated: return "\(displayName) (\(L("outdated", locale: locale)))"
+        case .retired: return "\(displayName) (\(L("no longer offered", locale: locale)))"
+        }
+    }
+
+    /// Explains what an old cloud model means for the user; nil for current ones.
+    func lifecycleNotice(locale: Locale) -> String? {
+        switch lifecycle {
+        case .current:
+            return nil
+        case .outdated:
+            guard let date = shutdownDateText(locale: locale) else {
+                return L("Outdated. Still works, but newer models are available.", locale: locale)
+            }
+            return String(
+                format: L("Outdated. The provider shuts it down on %@. Choose a newer model before then.", locale: locale),
+                date
+            )
+        case .retired:
+            return L(
+                "No longer offered by the provider. Dictations are inserted without post-processing until you choose another model.",
+                locale: locale
+            )
+        }
+    }
+
+    private func shutdownDateText(locale: Locale) -> String? {
+        guard let shutdownDate,
+              let date = try? Date(shutdownDate, strategy: .iso8601.year().month().day()) else {
+            return nil
+        }
+        // The ISO strategy reads the date as midnight UTC, so print it in UTC.
+        var style = Date.FormatStyle(date: .long, time: .omitted, locale: locale)
+        style.timeZone = .gmt
+        return date.formatted(style)
+    }
 }
 
 struct ApiKeyStatusDTO: Codable, Hashable, Identifiable {

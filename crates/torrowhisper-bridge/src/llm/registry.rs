@@ -13,10 +13,11 @@
 use std::path::PathBuf;
 
 use torrowhisper_core::{
-    AppSettings, CustomLlmSource, LlmAvailability, LlmBackendKind, LlmModelRef, LlmPreset,
-    LlmRegistryEntryDto, OpenAiCompatibleProvider,
+    AppSettings, CustomLlmSource, LlmAvailability, LlmBackendKind, LlmModelLifecycle, LlmModelRef,
+    LlmPreset, LlmRegistryEntryDto,
 };
 
+use super::cloud_catalog::{CLOUD_CATALOG, Status};
 use super::keychain;
 use crate::llm_model_manager::{self, LlmModelDownloadManager, LlmModelIntegrity};
 
@@ -118,26 +119,7 @@ fn build_inner(
         ));
     }
 
-    for (model_ref, display_name) in cloud_catalog() {
-        let kind = model_ref.backend_kind();
-        let availability = if keychain::has_api_key(kind) {
-            LlmAvailability::Ready
-        } else {
-            LlmAvailability::NeedsApiKey
-        };
-        let detail = match availability {
-            LlmAvailability::NeedsApiKey => "Cloud · needs API key".to_owned(),
-            _ => format!("Cloud · {}", kind.label()),
-        };
-        entries.push(entry(
-            model_ref,
-            kind,
-            display_name,
-            detail,
-            availability,
-            None,
-        ));
-    }
+    entries.extend(cloud_entries(settings, keychain::has_api_key));
 
     // Remote Ollama / LM Studio models exist in the registry *only* once the user
     // enabled them — there is no static catalog to discover them from offline.
@@ -220,69 +202,55 @@ fn entry(
         availability,
         // Filled in one final pass in `build_inner` from `enabled_model_ids`.
         enabled: false,
+        lifecycle: LlmModelLifecycle::Current,
+        shutdown_date: None,
         progress_basis_points,
     }
 }
 
-/// Curated default cloud models per provider. Users can still point a provider
-/// at any model name (free-text) elsewhere; this is the discoverable default
-/// list. Anthropic IDs verified via the `claude-api` reference.
-fn cloud_catalog() -> Vec<(LlmModelRef, String)> {
-    let openai_compat = |provider, model: &str, label: &str| {
-        (
-            LlmModelRef::OpenAiCompatible {
-                provider,
-                model_name: model.to_owned(),
-            },
-            label.to_owned(),
-        )
-    };
-    let anthropic = |model: &str, label: &str| {
-        (
-            LlmModelRef::Anthropic {
-                model_name: model.to_owned(),
-            },
-            label.to_owned(),
-        )
-    };
-    let gemini = |model: &str, label: &str| {
-        (
-            LlmModelRef::Gemini {
-                model_name: model.to_owned(),
-            },
-            label.to_owned(),
-        )
-    };
+/// The offered cloud models, plus older ones the user has selected or enabled:
+/// those stay visible and are marked, so a stored choice never just vanishes.
+fn cloud_entries(
+    settings: &AppSettings,
+    has_api_key: impl Fn(LlmBackendKind) -> bool,
+) -> Vec<LlmRegistryEntryDto> {
+    let mut entries = Vec::new();
+    for model in CLOUD_CATALOG {
+        let model_ref = model.model_ref();
+        let stable_id = model_ref.stable_id();
+        let in_use = settings.active_post_processing_model.as_ref() == Some(&model_ref)
+            || settings.enabled_model_ids.contains(&stable_id);
+        if model.status != Status::Current && !in_use {
+            continue;
+        }
 
-    vec![
-        anthropic("claude-opus-4-8", "Claude Opus 4.8"),
-        anthropic("claude-sonnet-4-6", "Claude Sonnet 4.6"),
-        anthropic("claude-haiku-4-5", "Claude Haiku 4.5"),
-        openai_compat(OpenAiCompatibleProvider::OpenAi, "gpt-4o", "GPT-4o"),
-        openai_compat(
-            OpenAiCompatibleProvider::OpenAi,
-            "gpt-4o-mini",
-            "GPT-4o mini",
-        ),
-        openai_compat(
-            OpenAiCompatibleProvider::Mistral,
-            "mistral-large-latest",
-            "Mistral Large",
-        ),
-        openai_compat(
-            OpenAiCompatibleProvider::Mistral,
-            "mistral-small-latest",
-            "Mistral Small",
-        ),
-        openai_compat(
-            OpenAiCompatibleProvider::DeepSeek,
-            "deepseek-chat",
-            "DeepSeek Chat",
-        ),
-        openai_compat(OpenAiCompatibleProvider::Grok, "grok-2-latest", "Grok 2"),
-        gemini("gemini-2.5-flash", "Gemini 2.5 Flash"),
-        gemini("gemini-2.5-pro", "Gemini 2.5 Pro"),
-    ]
+        let kind = model.backend;
+        let (availability, detail) = if model.status == Status::Retired {
+            (
+                LlmAvailability::Unavailable,
+                "Cloud · no longer offered".to_owned(),
+            )
+        } else if has_api_key(kind) {
+            (LlmAvailability::Ready, format!("Cloud · {}", kind.label()))
+        } else {
+            (
+                LlmAvailability::NeedsApiKey,
+                "Cloud · needs API key".to_owned(),
+            )
+        };
+        let mut item = entry(
+            model_ref,
+            kind,
+            model.label.to_owned(),
+            detail,
+            availability,
+            None,
+        );
+        item.lifecycle = model.lifecycle();
+        item.shutdown_date = model.shutdown_date().map(str::to_owned);
+        entries.push(item);
+    }
+    entries
 }
 
 #[cfg(test)]
@@ -293,15 +261,67 @@ mod tests {
     // here — these cover the pure pieces.
     use super::*;
 
+    fn find<'a>(
+        entries: &'a [LlmRegistryEntryDto],
+        stable_id: &str,
+    ) -> Option<&'a LlmRegistryEntryDto> {
+        entries.iter().find(|entry| entry.stable_id == stable_id)
+    }
+
     #[test]
-    fn cloud_catalog_entries_are_all_cloud() {
-        let catalog = cloud_catalog();
-        assert!(
-            catalog
-                .iter()
-                .any(|(r, _)| r.stable_id() == "anthropic:claude-opus-4-8")
+    fn a_fresh_install_only_sees_current_cloud_models() {
+        let entries = cloud_entries(&AppSettings::default(), |_| true);
+        assert!(find(&entries, "openai:gpt-6-luna").is_some());
+        assert!(entries.iter().all(|entry| {
+            entry.model_ref.is_cloud()
+                && entry.lifecycle == LlmModelLifecycle::Current
+                && entry.availability == LlmAvailability::Ready
+        }));
+    }
+
+    #[test]
+    fn stored_old_model_id_survives_and_stays_selectable() {
+        let mut settings: AppSettings = serde_json::from_value(serde_json::json!({
+            "active_post_processing_model": {
+                "kind": "open_ai_compatible", "provider": "open_ai", "model_name": "gpt-4o"
+            },
+            "enabled_model_ids": ["anthropic:claude-haiku-4-5"]
+        }))
+        .expect("old settings");
+        settings.normalize();
+
+        let entries = cloud_entries(&settings, |_| true);
+        let selected = find(&entries, "openai:gpt-4o").expect("selected model stays");
+        assert_eq!(
+            settings.active_post_processing_model.as_ref(),
+            Some(&selected.model_ref)
         );
-        assert!(catalog.iter().all(|(r, _)| r.is_cloud()));
+        assert_eq!(selected.lifecycle, LlmModelLifecycle::Outdated);
+        assert_eq!(selected.shutdown_date.as_deref(), Some("2027-01-14"));
+        assert_eq!(selected.availability, LlmAvailability::Ready);
+
+        let enabled = find(&entries, "anthropic:claude-haiku-4-5").expect("enabled model stays");
+        assert_eq!(enabled.lifecycle, LlmModelLifecycle::Outdated);
+        assert_eq!(enabled.shutdown_date, None);
+
+        // Never used, so not offered.
+        assert!(find(&entries, "openai:gpt-4o-mini").is_none());
+    }
+
+    #[test]
+    fn retired_model_stays_visible_but_unusable() {
+        let settings = AppSettings {
+            active_post_processing_model: Some(LlmModelRef::Gemini {
+                model_name: "gemini-2.5-flash".to_owned(),
+            }),
+            ..AppSettings::default()
+        };
+        for has_key in [true, false] {
+            let entries = cloud_entries(&settings, |_| has_key);
+            let entry = find(&entries, "gemini:gemini-2.5-flash").expect("stays visible");
+            assert_eq!(entry.lifecycle, LlmModelLifecycle::Retired);
+            assert_eq!(entry.availability, LlmAvailability::Unavailable);
+        }
     }
 
     #[test]

@@ -587,7 +587,7 @@ struct LanguageModelsManagerSheet: View {
     private func cloudModelTile(entry: LlmRegistryEntryDTO) -> some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(entry.displayName)
+                Text(entry.pickerLabel(locale: locale))
                     .font(.body.weight(.medium))
                 Text(entry.availability == .needsApiKey
                     ? L("Needs API key", locale: locale)
@@ -596,6 +596,12 @@ struct LanguageModelsManagerSheet: View {
                     .foregroundStyle(entry.availability == .needsApiKey
                         ? AnyShapeStyle(.orange) : AnyShapeStyle(.smallText))
                     .lineLimit(1)
+                if let notice = entry.lifecycleNotice(locale: locale) {
+                    Text(notice)
+                        .font(.caption)
+                        .foregroundStyle(.smallText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
 
             Spacer()
