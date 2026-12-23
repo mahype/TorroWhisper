@@ -1104,6 +1104,18 @@ impl ProcessingMode {
         }
     }
 
+    /// Whether the dictionary applies in this mode. An explicit pipeline
+    /// decides through its dictionary step, otherwise the legacy flag does.
+    pub fn dictionary_active(&self) -> bool {
+        if self.pipeline.is_empty() {
+            self.dictionary_enabled
+        } else {
+            self.pipeline
+                .iter()
+                .any(|step| step.enabled && step.stage_id == STAGE_DICTIONARY)
+        }
+    }
+
     /// Synthesizes the default pipeline from the legacy fields when none is set,
     /// preserving the established order: dictionary → auto-correct(off) → LLM.
     /// Keeps existing users on identical behaviour while exposing the steps.

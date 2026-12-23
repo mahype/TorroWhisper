@@ -7,9 +7,11 @@ use std::sync::{
 
 use super::LlmProvider;
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-use super::build_system_prompt;
-#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 use super::context_budget::{self, Chunk};
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+use super::{build_system_prompt, fit_vocabulary_assumed};
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+use crate::vocabulary::append_to_prompt;
 
 pub(crate) struct AppleFoundationProvider;
 
@@ -101,6 +103,17 @@ impl LlmProvider for AppleFoundationProvider {
         }
     }
 
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    fn fit_vocabulary<'a>(
+        &self,
+        role_prompt: &str,
+        user_text: &str,
+        terms: &'a [String],
+    ) -> &'a [String] {
+        fit_vocabulary_counted(role_prompt, user_text, terms)
+            .unwrap_or_else(|| fit_vocabulary_assumed(role_prompt, user_text, terms))
+    }
+
     fn chat(
         &self,
         system_prompt: &str,
@@ -157,6 +170,37 @@ fn edit_chunk(instructions: &str, text: &str) -> Result<String, String> {
         .map_err(|err| format!("Apple Foundation Models failed: {err}"))
 }
 
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+fn count_tokens(text: &str) -> Option<usize> {
+    pollster::block_on(foundation_models::SystemLanguageModel::token_count(text)).ok()
+}
+
+/// Vocabulary that leaves [`plan_chunks`] enough room, with the model's own
+/// token counts. `None` when macOS reports no context size or cannot count.
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+fn fit_vocabulary_counted<'a>(
+    role_prompt: &str,
+    user_text: &str,
+    terms: &'a [String],
+) -> Option<&'a [String]> {
+    let context = foundation_models::SystemLanguageModel::context_size();
+    if context == 0 {
+        return None;
+    }
+    let instruction_tokens = count_tokens(&build_system_prompt(role_prompt))?;
+    let frame_tokens = count_tokens(&edit_prompt(""))?;
+    context_budget::fit_terms_to_chunks(
+        user_text,
+        context.saturating_sub(instruction_tokens + frame_tokens),
+        terms,
+        count_tokens,
+        |terms| {
+            let instructions = build_system_prompt(&append_to_prompt(role_prompt, terms));
+            Some(count_tokens(&instructions)?.saturating_sub(instruction_tokens))
+        },
+    )
+}
+
 /// Splits the dictation so every request fits the model's context window.
 ///
 /// Budget per chunk: context size minus instructions and the prompt frame,
@@ -176,11 +220,8 @@ fn plan_chunks(instructions: &str, user_text: &str) -> Vec<Chunk> {
     if context == 0 {
         return whole();
     }
-    let count = |text: &str| -> Option<usize> {
-        pollster::block_on(foundation_models::SystemLanguageModel::token_count(text)).ok()
-    };
     let (Some(instruction_tokens), Some(frame_tokens)) =
-        (count(instructions), count(&edit_prompt("")))
+        (count_tokens(instructions), count_tokens(&edit_prompt("")))
     else {
         return whole();
     };
@@ -188,7 +229,7 @@ fn plan_chunks(instructions: &str, user_text: &str) -> Vec<Chunk> {
     if budget == 0 {
         return whole();
     }
-    context_budget::split_to_fit(user_text, budget, count).unwrap_or_else(whole)
+    context_budget::split_to_fit(user_text, budget, count_tokens).unwrap_or_else(whole)
 }
 
 #[cfg(all(test, target_os = "macos", target_arch = "aarch64"))]

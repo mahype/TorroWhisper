@@ -1755,12 +1755,7 @@ fn transcribe_with_cloud(
 
     // Dictionary replacement targets are the words the user wants to see in
     // the output, so they are the best vocabulary hint for the provider.
-    let vocabulary = settings
-        .dictionary
-        .iter()
-        .map(|entry| entry.replacement.trim().to_owned())
-        .filter(|replacement| !replacement.is_empty())
-        .collect::<Vec<_>>();
+    let vocabulary = crate::vocabulary::replacements(&settings.dictionary);
     let options = TranscriptionOptions {
         language,
         vocabulary: &vocabulary,

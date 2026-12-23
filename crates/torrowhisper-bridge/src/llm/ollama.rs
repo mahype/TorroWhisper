@@ -4,7 +4,10 @@ use std::sync::{Arc, atomic::AtomicBool};
 
 use serde_json::{Value, json};
 
-use super::{LlmProvider, USER_AGENT, build_http_client, build_system_prompt, join_base_url};
+use super::{
+    LlmProvider, USER_AGENT, build_http_client, build_system_prompt, fit_vocabulary_assumed,
+    join_base_url,
+};
 
 pub(super) struct OllamaProvider {
     endpoint: String,
@@ -70,6 +73,15 @@ impl LlmProvider for OllamaProvider {
         _cancelled: &Arc<AtomicBool>,
     ) -> Result<String, String> {
         self.complete(&build_system_prompt(role_prompt), user_text)
+    }
+
+    fn fit_vocabulary<'a>(
+        &self,
+        role_prompt: &str,
+        user_text: &str,
+        terms: &'a [String],
+    ) -> &'a [String] {
+        fit_vocabulary_assumed(role_prompt, user_text, terms)
     }
 
     fn chat(

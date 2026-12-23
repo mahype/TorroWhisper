@@ -6,6 +6,10 @@
 //! transcript at sentence boundaries into chunks that fit and post-process
 //! them one by one. Pure logic with an injected token counter, so it is
 //! testable without the model.
+//!
+//! The dictionary terms appended to the instruction share that context. They
+//! are a hint, so they give way: [`fit_terms`] and [`fit_terms_to_chunks`]
+//! shorten the list, never the dictated text.
 
 /// One piece of the transcript.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -113,6 +117,82 @@ fn sentences(text: &str) -> Vec<&str> {
     pieces
 }
 
+/// Longest prefix of `terms` whose `cost` stays within `free` tokens. `cost`
+/// must not shrink as terms are added; an unknown cost counts as too large.
+pub(crate) fn fit_terms(
+    terms: &[String],
+    free: usize,
+    mut cost: impl FnMut(&[String]) -> Option<usize>,
+) -> &[String] {
+    let mut fits = |len: usize| cost(&terms[..len]).is_some_and(|tokens| tokens <= free);
+    if terms.is_empty() || fits(terms.len()) {
+        return terms;
+    }
+    let (mut low, mut high) = (0, terms.len());
+    while high - low > 1 {
+        let middle = low + (high - low) / 2;
+        if fits(middle) {
+            low = middle;
+        } else {
+            high = middle;
+        }
+    }
+    &terms[..low]
+}
+
+/// Share of the context the terms may use when the dictation is split anyway.
+const MAX_TERM_SHARE: usize = 8;
+
+/// Like [`fit_terms`] for a model that gets the dictation in chunks.
+///
+/// `available` is the context without instruction and prompt frame; half of
+/// what the terms leave is the chunk budget, the other half is for the answer.
+/// The terms may lead to more chunks, but every sentence that fits without
+/// them still fits: a sentence over the budget would stay unedited. `None`
+/// when the text cannot be counted.
+pub(crate) fn fit_terms_to_chunks<'a>(
+    text: &str,
+    available: usize,
+    terms: &'a [String],
+    mut count: impl FnMut(&str) -> Option<usize>,
+    cost: impl FnMut(&[String]) -> Option<usize>,
+) -> Option<&'a [String]> {
+    let share = available / MAX_TERM_SHARE;
+    let free = if count(text.trim_end())? <= (available - share) / 2 {
+        share
+    } else {
+        let mut longest = 0;
+        for sentence in sentences(text) {
+            let tokens = count(sentence.trim_end())?;
+            if tokens <= available / 2 {
+                longest = longest.max(tokens);
+            }
+        }
+        share.min(available - 2 * longest)
+    };
+    Some(fit_terms(terms, free, cost))
+}
+
+/// Cautious token estimate for models whose tokenizer is out of reach. Too
+/// high for ordinary text (checked against Gemma's tokenizer): every started group of three bytes in a
+/// word counts, and so does every digit and punctuation mark.
+pub(crate) fn estimate_tokens(text: &str) -> usize {
+    let mut tokens = 0;
+    let mut word_bytes = 0usize;
+    for ch in text.chars() {
+        if ch.is_alphabetic() {
+            word_bytes += ch.len_utf8();
+            continue;
+        }
+        tokens += word_bytes.div_ceil(3);
+        word_bytes = 0;
+        if ch == '\n' || !ch.is_whitespace() {
+            tokens += ch.len_utf8();
+        }
+    }
+    tokens + word_bytes.div_ceil(3)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -192,6 +272,62 @@ mod tests {
             sentences("Version 0.10.0 ist da."),
             vec!["Version 0.10.0 ist da."]
         );
+    }
+
+    fn terms(count: usize) -> Vec<String> {
+        (0..count).map(|i| format!("Term{i}")).collect()
+    }
+
+    fn term_count(terms: &[String]) -> Option<usize> {
+        Some(terms.len())
+    }
+
+    #[test]
+    fn terms_are_cut_to_the_free_tokens() {
+        let terms = terms(10);
+        for free in 0..=12 {
+            assert_eq!(fit_terms(&terms, free, term_count).len(), free.min(10));
+        }
+        assert!(fit_terms(&terms, 10, |_| None).is_empty());
+        assert!(fit_terms(&[], 10, term_count).is_empty());
+    }
+
+    #[test]
+    fn chunked_terms_are_limited_to_their_share() {
+        let terms = terms(50);
+        let kept = fit_terms_to_chunks("Kurzer Text.", 80, &terms, words, term_count).unwrap();
+        assert_eq!(kept.len(), 10);
+        // A long dictation of short sentences is split, so it keeps its terms.
+        let long = "Eins zwei drei. ".repeat(100);
+        let kept = fit_terms_to_chunks(&long, 80, &terms, words, term_count).unwrap();
+        assert_eq!(kept.len(), 10);
+    }
+
+    #[test]
+    fn terms_never_push_a_sentence_over_the_budget() {
+        let terms = terms(50);
+        // 38 words need 76 of 80 tokens with the answer: 4 are left for terms.
+        let text = "wort ".repeat(38);
+        let kept = fit_terms_to_chunks(&text, 80, &terms, words, term_count).unwrap();
+        assert_eq!(kept.len(), 4);
+        let chunks = split_to_fit(&text, (80 - kept.len()) / 2, words).unwrap();
+        assert!(chunks.iter().all(|chunk| chunk.fits));
+        assert_eq!(joined(&chunks), text);
+
+        let full = "wort ".repeat(40);
+        let kept = fit_terms_to_chunks(&full, 80, &terms, words, term_count).unwrap();
+        assert!(kept.is_empty());
+        assert_eq!(
+            fit_terms_to_chunks(&full, 80, &terms, |_| None, term_count),
+            None
+        );
+    }
+
+    #[test]
+    fn token_estimate_counts_words_digits_and_marks() {
+        assert_eq!(estimate_tokens(""), 0);
+        assert_eq!(estimate_tokens("ich bin da."), 4);
+        assert_eq!(estimate_tokens("Traefik 2026"), 3 + 4);
     }
 
     #[test]
