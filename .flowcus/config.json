@@ -1,0 +1,42 @@
+{
+  "format": 2,
+  "projekt": {
+    "owner": "mahype",
+    "nummer": 3
+  },
+  "typen": null,
+  "review": {
+    "regeln": [
+      {
+        "muster": [
+          ".github/workflows/**"
+        ],
+        "linsen": [
+          "security",
+          "wartbarkeit",
+          "tests"
+        ]
+      },
+      {
+        "muster": [
+          "scripts/**"
+        ],
+        "linsen": [
+          "security",
+          "wartbarkeit",
+          "tests"
+        ]
+      },
+      {
+        "muster": [
+          "apps/torrowhisper-macos/Tests/**",
+          "crates/torrowhisper-bridge/tests/**",
+          "tests/**"
+        ],
+        "linsen": [
+          "tests"
+        ]
+      }
+    ]
+  }
+}
