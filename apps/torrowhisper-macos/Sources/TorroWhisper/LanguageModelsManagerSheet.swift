@@ -115,20 +115,23 @@ struct LanguageModelsManagerSheet: View {
     /// One row of the transcription list.
     private enum TranscriptionEntry: Identifiable {
         case parakeet(ParakeetModelInfoDTO)
+        case cohere
         case whisper(ModelPreset)
 
         var id: String {
             switch self {
             case .parakeet(let info): return "parakeet:\(info.model.rawValue)"
+            case .cohere: return AppModel.cohereTag
             case .whisper(let preset): return "whisper:\(preset.rawValue)"
             }
         }
     }
 
-    /// Parakeet and Whisper models grouped by tier (#67), empty tiers left out.
+    /// Parakeet, Cohere and Whisper models grouped by tier (#67), empty tiers left out.
     private var transcriptionGroups: [(tier: ModelTier, entries: [TranscriptionEntry])] {
         let entries: [(ModelTier, TranscriptionEntry)] =
             model.parakeetModels.map { ($0.tier, .parakeet($0)) }
+            + (model.cohereStatus.isSupported ? [(model.cohereStatus.tier, .cohere)] : [])
             + ModelPreset.allCases.map { (model.whisperTier($0), .whisper($0)) }
         return ModelTier.allCases.compactMap { tier in
             let members = entries.filter { $0.0 == tier }.map(\.1)
@@ -183,6 +186,8 @@ struct LanguageModelsManagerSheet: View {
                         switch entry {
                         case .parakeet(let info):
                             parakeetTile(info)
+                        case .cohere:
+                            CohereModelTile(model: model)
                         case .whisper(let preset):
                             let status = model.modelStatusList.first(where: {
                                 $0.backendModelName == preset.whisperModel

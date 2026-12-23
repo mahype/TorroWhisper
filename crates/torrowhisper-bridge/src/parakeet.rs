@@ -10,215 +10,105 @@
 //! ([`delete_legacy_v3`]).
 //!
 //! The models are owned and cached by FluidAudio. TorroWhisper only tracks the
-//! coarse preparation state because FluidAudio intentionally exposes model
+//! coarse preparation state because FluidAudio intentionally exposes Parakeet
 //! preparation as one operation (download, Core ML compile, load), without
-//! byte-level progress callbacks.
-//!
-//! Switching models never interrupts dictation: the new model is prepared in
-//! a second FluidAudio instance while the active one keeps transcribing, and
-//! takes over only once it is ready.
-
-use std::sync::{Arc, Mutex};
+//! byte-level progress callbacks. Loading and switching are shared with Cohere
+//! Transcribe 2 in [`crate::fluid_runtime`].
 
 use torrowhisper_core::{
     PARAKEET_V3_LEGACY_CACHE_DIR, PARAKEET_V3_LEGACY_SIZE_BYTES, ParakeetModel,
     ParakeetModelInfoDto, ParakeetModelStatusDto,
 };
 
-#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-type Engine = fluidaudio_rs::FluidAudio;
+use crate::fluid_runtime::{FluidModel, FluidRuntime, SUPPORTED, models_dir};
 
-#[derive(Default)]
-struct State {
-    /// The loaded model transcription uses.
-    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-    active: Option<(ParakeetModel, Arc<Engine>)>,
-    /// A model being downloaded and prepared in the background.
-    preparing: Option<ParakeetModel>,
-    /// The last preparation failure, cleared by the next attempt.
-    error: Option<String>,
-}
-
-impl State {
-    fn active_model(&self) -> Option<ParakeetModel> {
-        #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-        {
-            self.active.as_ref().map(|(model, _)| *model)
-        }
-        #[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
-        {
-            None
-        }
-    }
-}
-
-/// Process-lifetime Parakeet runtime. Cloning it only clones the shared state,
-/// so transcription workers and the UI status endpoint agree.
-#[derive(Clone, Default)]
-pub struct ParakeetRuntime {
-    state: Arc<Mutex<State>>,
-}
-
-impl ParakeetRuntime {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    fn lock(&self) -> std::sync::MutexGuard<'_, State> {
-        self.state.lock().unwrap_or_else(|p| p.into_inner())
-    }
-
-    /// Makes `target` the active model, downloading it on first use. Runs in
-    /// the background; while it runs, a previously active model keeps
-    /// transcribing. Safe to call repeatedly: the active model or one already
-    /// being prepared is a no-op, and a failure can be retried.
-    pub fn prepare(&self, target: ParakeetModel) {
-        #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-        {
-            let mut state = self.lock();
-            if state.active_model() == Some(target) || state.preparing == Some(target) {
-                return;
-            }
-            state.preparing = Some(target);
-            state.error = None;
-            drop(state);
-
-            let shared = self.state.clone();
-            std::thread::spawn(move || {
-                log::info!(
-                    target: "models",
-                    "preparing {} (download on first run)",
-                    target.display_label()
-                );
-                let result = Engine::new()
-                    .map_err(|err| err.to_string())
-                    .and_then(|engine| {
-                        engine
-                            .init_asr_with_version(fluid_version(target))
-                            .map(|()| engine)
-                            .map_err(|err| err.to_string())
-                    });
-                let mut state = shared.lock().unwrap_or_else(|p| p.into_inner());
-                if state.preparing != Some(target) {
-                    // A newer request replaced this one; its result wins.
-                    return;
-                }
-                state.preparing = None;
-                match result {
-                    Ok(engine) => {
-                        log::info!(target: "models", "{} is ready", target.display_label());
-                        state.active = Some((target, Arc::new(engine)));
-                    }
-                    Err(err) => {
-                        log::error!(
-                            target: "models",
-                            "{} preparation failed: {err}",
-                            target.display_label()
-                        );
-                        state.error = Some(err);
-                    }
-                }
-            });
-        }
-        #[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
-        {
-            let _ = target;
-        }
-    }
-
-    pub fn is_ready(&self) -> bool {
-        self.lock().active_model().is_some()
-    }
-
-    /// `selected` is the model the settings resolve to; see
-    /// [`ParakeetModel::effective`] and [`effective_model`].
-    pub fn status(&self, selected: ParakeetModel) -> ParakeetModelStatusDto {
-        let supported = cfg!(all(target_os = "macos", target_arch = "aarch64"));
-        let installed = installed_models();
-        let state = self.lock();
-        let active = state.active_model();
-        let preparing = state.preparing;
-        let shown = preparing.or(active).unwrap_or(selected);
-        let (summary, error) = if !supported {
-            ("Parakeet requires an Apple-Silicon Mac.".to_owned(), None)
-        } else if let Some(model) = preparing {
-            let summary = if active.is_some() {
-                format!(
-                    "Downloading and preparing {} … dictation keeps using the current model.",
-                    model.display_label()
-                )
-            } else {
-                "Downloading and preparing Parakeet for Apple Neural Engine…".to_owned()
-            };
-            (summary, None)
-        } else if let Some(message) = &state.error {
-            (
-                "Parakeet could not be prepared. Retry from Settings.".to_owned(),
-                Some(message.clone()),
+/// `selected` is the model the settings resolve to; see
+/// [`ParakeetModel::effective`] and [`effective_model`].
+pub fn status(runtime: &FluidRuntime, selected: ParakeetModel) -> ParakeetModelStatusDto {
+    let snapshot = runtime.snapshot();
+    let active = parakeet_only(snapshot.active);
+    let preparing = parakeet_only(snapshot.preparing);
+    // Any loaded model can transcribe, also Cohere while switching from it.
+    let is_ready = snapshot.active.is_some();
+    let installed = installed_models();
+    let shown = preparing.or(active).unwrap_or(selected);
+    let error = snapshot
+        .error
+        .filter(|(model, _)| matches!(model, FluidModel::Parakeet(_)))
+        .map(|(_, message)| message);
+    let summary = if !SUPPORTED {
+        "Parakeet requires an Apple-Silicon Mac.".to_owned()
+    } else if let Some(model) = preparing {
+        if is_ready {
+            format!(
+                "Downloading and preparing {} … dictation keeps using the current model.",
+                model.display_label()
             )
-        } else if active.is_some() {
-            ("Parakeet is ready.".to_owned(), None)
         } else {
-            (
-                "Parakeet will be downloaded and prepared automatically.".to_owned(),
-                None,
-            )
-        };
-
-        ParakeetModelStatusDto {
-            display_label: shown.display_label().to_owned(),
-            active_model: active,
-            preparing_model: preparing,
-            selected_model: selected,
-            installed_models: installed.clone(),
-            models: ParakeetModel::ALL
-                .into_iter()
-                .map(|model| ParakeetModelInfoDto {
-                    model,
-                    display_label: model.display_label().to_owned(),
-                    tier: model.tier(),
-                    approx_size_bytes: model.approx_size_bytes(),
-                    min_macos_major: model.min_macos_major(),
-                    is_installed: installed.contains(&model),
-                })
-                .collect(),
-            summary,
-            is_supported: supported,
-            is_ready: active.is_some(),
-            is_preparing: preparing.is_some(),
-            error,
-            expected_size_bytes: shown.approx_size_bytes(),
-            legacy_v3_size_bytes: legacy_v3_installed().then_some(PARAKEET_V3_LEGACY_SIZE_BYTES),
+            "Downloading and preparing Parakeet for Apple Neural Engine…".to_owned()
         }
+    } else if error.is_some() {
+        "Parakeet could not be prepared. Retry from Settings.".to_owned()
+    } else if active.is_some() {
+        "Parakeet is ready.".to_owned()
+    } else {
+        "Parakeet will be downloaded and prepared automatically.".to_owned()
+    };
+
+    ParakeetModelStatusDto {
+        display_label: shown.display_label().to_owned(),
+        active_model: active,
+        preparing_model: preparing,
+        selected_model: selected,
+        installed_models: installed.clone(),
+        models: ParakeetModel::ALL
+            .into_iter()
+            .map(|model| ParakeetModelInfoDto {
+                model,
+                display_label: model.display_label().to_owned(),
+                tier: model.tier(),
+                approx_size_bytes: model.approx_size_bytes(),
+                min_macos_major: model.min_macos_major(),
+                is_installed: installed.contains(&model),
+            })
+            .collect(),
+        summary,
+        is_supported: SUPPORTED,
+        is_ready,
+        is_preparing: preparing.is_some(),
+        error,
+        expected_size_bytes: shown.approx_size_bytes(),
+        legacy_v3_size_bytes: legacy_v3_installed().then_some(PARAKEET_V3_LEGACY_SIZE_BYTES),
     }
+}
 
-    pub fn transcribe(&self, samples_16khz: &[f32]) -> Result<String, String> {
-        #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-        {
-            let engine = self
-                .lock()
-                .active
-                .as_ref()
-                .map(|(_, engine)| engine.clone())
-                .ok_or_else(|| {
-                    "Parakeet is not ready yet. Check the model status in Settings.".to_owned()
-                })?;
-            let result = engine
-                .transcribe_samples(samples_16khz)
-                .map_err(|err| format!("Parakeet transcription failed: {err}"))?;
-            let text = normalize_transcript(&result.text);
-            if text.is_empty() {
-                return Err("Parakeet recognized no text.".to_owned());
-            }
-            Ok(text)
-        }
-
-        #[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
-        {
-            let _ = samples_16khz;
-            Err("Parakeet requires an Apple-Silicon Mac.".to_owned())
-        }
+fn parakeet_only(model: Option<FluidModel>) -> Option<ParakeetModel> {
+    match model {
+        Some(FluidModel::Parakeet(model)) => Some(model),
+        Some(FluidModel::Cohere) | None => None,
     }
+}
+
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+pub fn load(engine: &fluidaudio_rs::FluidAudio, model: ParakeetModel) -> Result<(), String> {
+    engine
+        .init_asr_with_version(fluid_version(model))
+        .map_err(|err| err.to_string())
+}
+
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+pub fn transcribe(
+    engine: &fluidaudio_rs::FluidAudio,
+    samples_16khz: &[f32],
+) -> Result<String, String> {
+    let result = engine
+        .transcribe_samples(samples_16khz)
+        .map_err(|err| format!("Parakeet transcription failed: {err}"))?;
+    let text = normalize_transcript(&result.text);
+    if text.is_empty() {
+        return Err("Parakeet recognized no text.".to_owned());
+    }
+    Ok(text)
 }
 
 /// The Parakeet model the settings resolve to on this Mac.
@@ -233,12 +123,6 @@ fn fluid_version(model: ParakeetModel) -> fluidaudio_rs::AsrModelVersion {
         ParakeetModel::Redux => fluidaudio_rs::AsrModelVersion::Redux,
         ParakeetModel::V2 => fluidaudio_rs::AsrModelVersion::V2,
     }
-}
-
-/// FluidAudio caches each model in its own directory below this one.
-fn models_dir() -> Option<std::path::PathBuf> {
-    let home = std::env::var_os("HOME")?;
-    Some(std::path::Path::new(&home).join("Library/Application Support/FluidAudio/Models"))
 }
 
 fn installed_models() -> Vec<ParakeetModel> {

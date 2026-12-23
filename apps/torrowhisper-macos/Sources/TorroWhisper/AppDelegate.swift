@@ -374,6 +374,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         model.persistTranscriptionBackendImmediately(.parakeet)
     }
 
+    @objc private func selectCohere(_ sender: NSMenuItem) {
+        guard sender.isEnabled else { return }
+        model.useCohere()
+    }
+
     @objc private func selectInputDevice(_ sender: NSMenuItem) {
         guard let name = sender.representedObject as? String else { return }
         model.persistInputDeviceImmediately(name)
@@ -971,8 +976,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         )
         parakeetItem.target = self
         parakeetItem.state = model.settings.transcriptionBackend == .parakeet ? .on : .off
+        // Not loaded while another engine is selected, but quick to load again.
         parakeetItem.isEnabled = model.parakeetStatus.isReady
+            || model.parakeetInfo(model.effectiveParakeetModel)?.isInstalled == true
         modelMenu.addItem(parakeetItem)
+        if model.cohereStatus.isSupported {
+            // The download is started in Settings, where its progress shows.
+            let isSelected = model.settings.transcriptionBackend == .cohere
+            let cohereItem = NSMenuItem(
+                title: "\(model.cohereLabel) (\(ModelTier.experimental.title(locale: currentLocale)))",
+                action: #selector(selectCohere(_:)),
+                keyEquivalent: ""
+            )
+            cohereItem.target = self
+            cohereItem.state = isSelected ? .on : .off
+            cohereItem.isEnabled = isSelected || model.cohereStatus.isInstalled
+            modelMenu.addItem(cohereItem)
+        }
         modelMenu.addItem(.separator())
 
         let activePreset = model.settings.localModel

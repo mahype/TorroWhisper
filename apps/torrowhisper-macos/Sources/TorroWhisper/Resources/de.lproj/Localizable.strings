@@ -606,3 +606,18 @@
 "Normal" = "Normal";
 "Extra large" = "Sehr groß";
 "Normal 1.0× · Large 1.5× · Extra large 2.0×. Text and dimensions of the indicator grow together; smallest text 11 pt." = "Normal 1,0× · Groß 1,5× · Sehr groß 2,0×. Schrift und Maße der Anzeige wachsen gemeinsam; Mindestschrift 11 pt.";
+
+"slower than Parakeet" = "langsamer als Parakeet";
+"%@ download" = "%@ Download";
+"Language not supported" = "Sprache nicht unterstützt";
+"Large model for 14 languages, including German and English. Slower than Parakeet, no live text." = "Großes Modell für 14 Sprachen, darunter Deutsch und Englisch. Langsamer als Parakeet, ohne Live-Text.";
+"Live text is available with Whisper. Cohere Transcribe 2 transcribes after you stop speaking." = "Live-Text ist mit Whisper verfügbar. Cohere Transcribe 2 transkribiert, nachdem du aufgehört hast zu sprechen.";
+"Cohere Transcribe 2 supports 14 languages. A set language is more reliable for short dictations than automatic detection." = "Cohere Transcribe 2 unterstützt 14 Sprachen. Bei kurzen Diktaten ist eine fest gewählte Sprache zuverlässiger als die automatische Erkennung.";
+"Cohere Transcribe 2 does not support %@. Choose another language or model to dictate." = "Cohere Transcribe 2 unterstützt %@ nicht. Wähle zum Diktieren eine andere Sprache oder ein anderes Modell.";
+"You can keep dictating with the current model in the meantime." = "Du kannst währenddessen mit dem bisherigen Modell weiter diktieren.";
+"Cohere Transcribe 2 requires an Apple-Silicon Mac." = "Cohere Transcribe 2 benötigt einen Mac mit Apple-Chip.";
+"Cohere Transcribe 2 is being downloaded." = "Cohere Transcribe 2 wird heruntergeladen.";
+"Cohere Transcribe 2 is being prepared for the Apple Neural Engine. The first time can take a while." = "Cohere Transcribe 2 wird für die Apple Neural Engine vorbereitet. Beim ersten Mal kann das etwas dauern.";
+"Cohere Transcribe 2 could not be prepared. Retry from Settings." = "Cohere Transcribe 2 konnte nicht vorbereitet werden. Versuche es in den Einstellungen erneut.";
+"Cohere Transcribe 2 is ready." = "Cohere Transcribe 2 ist bereit.";
+"Cohere Transcribe 2 is not loaded." = "Cohere Transcribe 2 ist nicht geladen.";

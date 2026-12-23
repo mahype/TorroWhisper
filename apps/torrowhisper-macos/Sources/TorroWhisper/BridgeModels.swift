@@ -278,6 +278,8 @@ enum TranscriptionBackend: String, Codable, CaseIterable, Identifiable {
     case parakeet
     case whisper
     case cloud
+    /// Cohere Transcribe 2, experimental (#71). Apple Silicon only.
+    case cohere
 
     var id: String { rawValue }
 
@@ -286,6 +288,7 @@ enum TranscriptionBackend: String, Codable, CaseIterable, Identifiable {
         case .parakeet: return "Parakeet Ultra"
         case .whisper: return "OpenAI Whisper"
         case .cloud: return "Cloud transcription"
+        case .cohere: return "Cohere Transcribe 2"
         }
     }
 }
@@ -837,12 +840,16 @@ struct TranscriptionLanguageOption: Identifiable, Hashable {
         return nil
     }
 
-    static func option(for storedValue: String) -> TranscriptionLanguageOption? {
+    /// `additional` are languages the selected model knows beyond `common`.
+    static func option(
+        for storedValue: String,
+        additional: [TranscriptionLanguageOption] = []
+    ) -> TranscriptionLanguageOption? {
         let normalized = storedValue.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if normalized.isEmpty || normalized == "auto" {
             return automatic
         }
-        return common.first(where: { $0.code == normalized })
+        return (common + additional).first(where: { $0.code == normalized })
     }
 }
 
@@ -1352,6 +1359,43 @@ struct ParakeetModelStatusDTO: Codable, Equatable {
         error: nil,
         expectedSizeBytes: 600_000_000,
         legacyV3SizeBytes: nil
+    )
+}
+
+/// State of Cohere Transcribe 2. Mirrors Rust `CohereModelStatusDto`.
+struct CohereModelStatusDTO: Codable, Equatable {
+    var displayLabel: String
+    var tier: ModelTier
+    var summary: String
+    var isSupported: Bool
+    /// All files are there; an interrupted download does not count.
+    var isInstalled: Bool
+    /// Something is on disk that can be deleted, also a partial download.
+    var hasFiles: Bool
+    var isActive: Bool
+    /// Dictation works right now, possibly still with the previous model.
+    var isReady: Bool
+    var isPreparing: Bool
+    /// Download progress; nil while the model is loaded into memory.
+    var progressBasisPoints: UInt16?
+    var error: String?
+    var expectedSizeBytes: UInt64
+    var supportedLanguages: [String]
+
+    static let empty = CohereModelStatusDTO(
+        displayLabel: "Cohere Transcribe 2",
+        tier: .experimental,
+        summary: "Preparing model status…",
+        isSupported: false,
+        isInstalled: false,
+        hasFiles: false,
+        isActive: false,
+        isReady: false,
+        isPreparing: false,
+        progressBasisPoints: nil,
+        error: nil,
+        expectedSizeBytes: 4_260_000_000,
+        supportedLanguages: []
     )
 }
 

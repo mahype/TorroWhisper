@@ -265,6 +265,7 @@ struct SettingsView: View {
             } label: {
                 Text("Default language", bundle: .module)
             }
+            unsupportedLanguageHint
         } header: {
             Text("Language", bundle: .module)
         } footer: {
@@ -369,10 +370,17 @@ struct SettingsView: View {
             } label: {
                 Text("Recording display", bundle: .module)
             }
-            .disabled(model.settings.transcriptionBackend == .parakeet)
+            .disabled([.parakeet, .cohere].contains(model.settings.transcriptionBackend))
 
             if model.settings.transcriptionBackend == .parakeet {
                 Text("Live text is available with Whisper. Parakeet uses the recording waveform and performs the optimized final transcription after you stop speaking.", bundle: .module)
+                    .font(.caption)
+                    .foregroundStyle(.smallText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if model.settings.transcriptionBackend == .cohere {
+                Text("Live text is available with Whisper. Cohere Transcribe 2 transcribes after you stop speaking.", bundle: .module)
                     .font(.caption)
                     .foregroundStyle(.smallText)
                     .fixedSize(horizontal: false, vertical: true)
@@ -634,6 +642,70 @@ struct SettingsView: View {
         }
     }
 
+    private var transcriptionFooter: LocalizedStringKey {
+        switch model.settings.transcriptionBackend {
+        case .parakeet:
+            return "Parakeet detects the spoken language automatically among its 25 supported languages. The selected default is also used by post-processing and Whisper alternatives."
+        case .cohere:
+            return "Cohere Transcribe 2 supports 14 languages. A set language is more reliable for short dictations than automatic detection."
+        case .whisper, .cloud:
+            return "The default language applies app-wide and is used for transcription."
+        }
+    }
+
+    /// Says that dictation is blocked, right below the language picker.
+    @ViewBuilder
+    private var unsupportedLanguageHint: some View {
+        if let language = model.languageUnsupportedByCohere {
+            Label {
+                Text(String(format: L("Cohere Transcribe 2 does not support %@. Choose another language or model to dictate.", locale: locale), language))
+                    .foregroundStyle(.smallText)
+                    .fixedSize(horizontal: false, vertical: true)
+            } icon: {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+                    .accessibilityHidden(true)
+            }
+            .font(.callout)
+        }
+    }
+
+    /// Download, loading and errors of the selected Cohere Transcribe 2.
+    @ViewBuilder
+    private var cohereStatusRows: some View {
+        let status = model.cohereStatus
+        if status.isPreparing {
+            VStack(alignment: .leading, spacing: 4) {
+                CohereProgressView(status: status)
+                Text(L(status.summary, locale: locale))
+                    .font(.callout)
+                    .foregroundStyle(.smallText)
+                    .fixedSize(horizontal: false, vertical: true)
+                if status.isReady {
+                    Text("You can keep dictating with the current model in the meantime.", bundle: .module)
+                        .font(.caption)
+                        .foregroundStyle(.smallText)
+                }
+            }
+        } else if let error = status.error {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L(status.summary, locale: locale))
+                    Text(error)
+                        .font(.caption)
+                        .foregroundStyle(.smallText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                Button {
+                    model.prepareCohere()
+                } label: {
+                    Text("Try again", bundle: .module)
+                }
+            }
+        }
+    }
+
     @ViewBuilder
     private var languageModelsContent: some View {
         Section {
@@ -676,6 +748,10 @@ struct SettingsView: View {
                 }
             }
 
+            if model.settings.transcriptionBackend == .cohere {
+                cohereStatusRows
+            }
+
             if let size = model.legacyParakeetV3SizeText {
                 LabeledContent {
                     Button {
@@ -704,6 +780,7 @@ struct SettingsView: View {
             } label: {
                 Text("Default language", bundle: .module)
             }
+            unsupportedLanguageHint
 
             Button {
                 managerTab = .transcription
@@ -714,12 +791,7 @@ struct SettingsView: View {
         } header: {
             Text("Transcription", bundle: .module)
         } footer: {
-            Text(
-                model.settings.transcriptionBackend == .parakeet
-                    ? "Parakeet detects the spoken language automatically among its 25 supported languages. The selected default is also used by post-processing and Whisper alternatives."
-                    : "The default language applies app-wide and is used for transcription.",
-                bundle: .module
-            )
+            Text(transcriptionFooter, bundle: .module)
             .font(.caption)
             .foregroundStyle(.smallText)
             .fixedSize(horizontal: false, vertical: true)

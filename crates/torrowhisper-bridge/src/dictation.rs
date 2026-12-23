@@ -13,10 +13,10 @@ use std::{
 
 use crate::audio_export;
 use crate::cloud_transcription::{self, TranscriptionOptions};
+use crate::fluid_runtime::{FluidModel, FluidRuntime, LoadedModel};
 use crate::latency::{self, RecordingDiagnostics};
 use crate::llm::keychain;
 use crate::model_manager::validated_model_path;
-use crate::parakeet::ParakeetRuntime;
 use crate::resampler::StreamResampler;
 use crate::streaming_transcription::{
     self, SharedStreamingOutput, StreamingConfig, StreamingOutput, StreamingSession,
@@ -26,8 +26,9 @@ use cpal::{
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
 use torrowhisper_core::{
-    AppSettings, CloudTranscriptionModel, ParakeetModelStatusDto, RecordingLevelsDto,
-    SYSTEM_DEFAULT_DEVICE_LABEL, StreamingTranscriptDto, TranscriptionBackend, TriggerMode,
+    AppSettings, CloudTranscriptionModel, CohereModelStatusDto, ParakeetModelStatusDto,
+    RecordingLevelsDto, SYSTEM_DEFAULT_DEVICE_LABEL, StreamingTranscriptDto, TranscriptionBackend,
+    TriggerMode,
 };
 use whisper_rs::{
     FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters, WhisperState,
@@ -118,7 +119,8 @@ pub struct DictationController {
     /// or a model switch is already warm.
     warmup_rx: Option<Receiver<WarmupResult>>,
     model_cache: Option<ModelCache>,
-    parakeet: ParakeetRuntime,
+    /// Parakeet and Cohere Transcribe, one of them loaded at a time.
+    fluid: FluidRuntime,
     /// Live-transcription worker for the current recording (#41). `Some` only
     /// while a recording with live preview runs; taken (and joined by the
     /// final-pass thread) at stop, stop-flagged and detached on cancel/error.
@@ -145,7 +147,7 @@ impl DictationController {
             pending_timing_seed: None,
             warmup_rx: None,
             model_cache: None,
-            parakeet: ParakeetRuntime::new(),
+            fluid: FluidRuntime::new(),
             streaming: None,
             streaming_output: Arc::new(Mutex::new(StreamingOutput::new())),
             streaming_finalize_pending: false,
@@ -326,14 +328,29 @@ impl DictationController {
         self.model_cache = None;
     }
 
-    pub fn prepare_parakeet(&self, settings: &AppSettings) {
-        self.parakeet
-            .prepare(crate::parakeet::effective_model(settings));
+    /// Downloads (first use) and loads the selected Core ML model in the
+    /// background. No-op for the other engines.
+    pub fn prepare_fluid_model(&self, settings: &AppSettings) {
+        if let Some(model) = selected_fluid_model(settings) {
+            self.fluid.prepare(model);
+        }
+    }
+
+    /// Frees the memory of the Core ML models once another engine is selected.
+    pub fn release_fluid_model(&self) {
+        self.fluid.release();
     }
 
     pub fn parakeet_status(&self, settings: &AppSettings) -> ParakeetModelStatusDto {
-        self.parakeet
-            .status(crate::parakeet::effective_model(settings))
+        crate::parakeet::status(&self.fluid, crate::parakeet::effective_model(settings))
+    }
+
+    pub fn cohere_status(&self) -> CohereModelStatusDto {
+        crate::cohere::status(&self.fluid)
+    }
+
+    pub fn delete_cohere(&self) -> Result<(), String> {
+        crate::cohere::delete(&self.fluid)
     }
 
     /// True while a background model preload is in flight (#43).
@@ -535,11 +552,34 @@ impl DictationController {
         // start a transcription instead of discovering a missing model late.
         let model_path = match settings.transcription_backend {
             TranscriptionBackend::Parakeet => {
-                if !self.parakeet.is_ready() {
-                    self.prepare_parakeet(settings);
+                // While switching from Cohere, that model still transcribes,
+                // but it knows fewer languages than Parakeet.
+                let language = normalized_language(&settings.transcription_language);
+                let can_transcribe = self.fluid.active().is_some_and(|loaded| {
+                    loaded.model != FluidModel::Cohere
+                        || crate::cohere::check_language(language.as_deref()).is_ok()
+                });
+                if !can_transcribe {
+                    self.prepare_fluid_model(settings);
                     self.mark_blocked_now();
                     return Err(
                         "Recording blocked: Parakeet is still being prepared. Check Settings for its status."
+                            .to_owned(),
+                    );
+                }
+                None
+            }
+            TranscriptionBackend::Cohere => {
+                let language = normalized_language(&settings.transcription_language);
+                if let Err(err) = crate::cohere::check_language(language.as_deref()) {
+                    self.mark_blocked_now();
+                    return Err(format!("Recording blocked: {err}"));
+                }
+                if !self.fluid.is_ready() {
+                    self.prepare_fluid_model(settings);
+                    self.mark_blocked_now();
+                    return Err(
+                        "Recording blocked: Cohere Transcribe 2 is still being prepared. Check Settings for its status."
                             .to_owned(),
                     );
                 }
@@ -675,13 +715,14 @@ impl DictationController {
         }
 
         let (engine, model_load_secs) = match settings.transcription_backend {
-            TranscriptionBackend::Parakeet => {
-                if !self.parakeet.is_ready() {
-                    return Err(
-                        "Parakeet is not ready yet. Check Settings for its status.".to_owned()
-                    );
-                }
-                (TranscriptionEngine::Parakeet(self.parakeet.clone()), 0.0)
+            TranscriptionBackend::Parakeet | TranscriptionBackend::Cohere => {
+                let loaded = self.fluid.active().ok_or_else(|| {
+                    format!(
+                        "{} is not ready yet. Check Settings for its status.",
+                        settings.transcription_backend.label()
+                    )
+                })?;
+                (TranscriptionEngine::Fluid(loaded), 0.0)
             }
             TranscriptionBackend::Whisper => {
                 let (context, load_secs) = self.ensure_whisper_context(settings)?;
@@ -718,9 +759,18 @@ impl DictationController {
             diagnostics.log_summary("backend_ready");
             let started = Instant::now();
             let result = match engine {
-                TranscriptionEngine::Parakeet(runtime) => {
-                    latency::stage(recording_id, "backend.parakeet.total", || {
-                        transcribe_with_parakeet(&runtime, audio, recording_id)
+                TranscriptionEngine::Fluid(loaded) => {
+                    let stage = match loaded.model {
+                        FluidModel::Parakeet(_) => "backend.parakeet.total",
+                        FluidModel::Cohere => "backend.cohere.total",
+                    };
+                    latency::stage(recording_id, stage, || {
+                        transcribe_with_fluid_model(
+                            &loaded,
+                            audio,
+                            language.as_deref(),
+                            recording_id,
+                        )
                     })
                 }
                 TranscriptionEngine::Whisper(context) => {
@@ -941,7 +991,7 @@ struct ModelCache {
 }
 
 enum TranscriptionEngine {
-    Parakeet(ParakeetRuntime),
+    Fluid(LoadedModel),
     Whisper(Arc<WhisperContext>),
     Cloud(CloudTranscriptionModel),
 }
@@ -1696,9 +1746,21 @@ fn transcribe_with_whisper(
     })
 }
 
-fn transcribe_with_parakeet(
-    runtime: &ParakeetRuntime,
+/// The Core ML model the settings select, if they select one.
+fn selected_fluid_model(settings: &AppSettings) -> Option<FluidModel> {
+    match settings.transcription_backend {
+        TranscriptionBackend::Parakeet => Some(FluidModel::Parakeet(
+            crate::parakeet::effective_model(settings),
+        )),
+        TranscriptionBackend::Cohere => Some(FluidModel::Cohere),
+        TranscriptionBackend::Whisper | TranscriptionBackend::Cloud => None,
+    }
+}
+
+fn transcribe_with_fluid_model(
+    loaded: &LoadedModel,
     audio: RecordedAudio,
+    language: Option<&str>,
     recording_id: u64,
 ) -> Result<TranscriptionOutput, String> {
     let speech = trim_trailing_silence(&audio.samples, audio.sample_rate, audio.last_voiced_end);
@@ -1706,12 +1768,19 @@ fn transcribe_with_parakeet(
     let mono_16khz = resample_to_16khz(speech, audio.sample_rate);
     let resample_secs = resample_started.elapsed().as_secs_f32();
     if mono_16khz.is_empty() {
-        return Err("No audio data available for Parakeet.".to_owned());
+        return Err(format!(
+            "No audio data available for {}.",
+            loaded.model.display_label()
+        ));
     }
 
     let inference_started = Instant::now();
-    let text = latency::stage(recording_id, "backend.parakeet.call", || {
-        runtime.transcribe(&mono_16khz)
+    let stage = match loaded.model {
+        FluidModel::Parakeet(_) => "backend.parakeet.call",
+        FluidModel::Cohere => "backend.cohere.call",
+    };
+    let text = latency::stage(recording_id, stage, || {
+        loaded.transcribe(&mono_16khz, language)
     })?;
     let inference_secs = inference_started.elapsed().as_secs_f32();
 

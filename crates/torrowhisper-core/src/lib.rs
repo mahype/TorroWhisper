@@ -198,6 +198,8 @@ pub enum TranscriptionBackend {
     /// Audio is sent to a cloud speech-to-text API; the model is chosen in
     /// [`AppSettings::cloud_transcription`].
     Cloud,
+    /// Cohere Transcribe 2 through Core ML, experimental (#71). Apple Silicon.
+    Cohere,
 }
 
 impl TranscriptionBackend {
@@ -206,9 +208,26 @@ impl TranscriptionBackend {
             Self::Parakeet => "Parakeet Ultra",
             Self::Whisper => "OpenAI Whisper",
             Self::Cloud => "Cloud transcription",
+            Self::Cohere => COHERE_DISPLAY_LABEL,
         }
     }
 }
+
+/// Name of Cohere Transcribe 2 in the UI.
+pub const COHERE_DISPLAY_LABEL: &str = "Cohere Transcribe 2";
+
+/// Download size of the files TorroWhisper uses: FP16 encoder (3.95 GB),
+/// decoder and cross-attention model (0.3 GB).
+pub const COHERE_SIZE_BYTES: u64 = 4_260_000_000;
+
+/// FluidAudio's cache directory of Cohere Transcribe 2, below
+/// `~/Library/Application Support/FluidAudio/Models/`.
+pub const COHERE_CACHE_DIR: &str = "cohere-transcribe-2.0";
+
+/// Languages Cohere Transcribe 2 supports, besides automatic detection.
+pub const COHERE_LANGUAGES: [&str; 14] = [
+    "ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh",
+];
 
 /// Providers that offer cloud speech-to-text. Both accept a multipart upload
 /// at `/v1/audio/transcriptions` with a bearer key; they differ in the fields
@@ -1567,9 +1586,9 @@ impl AppSettings {
         let transcription = self.transcription_backend.label();
         if !self.post_processing_enabled {
             return match self.transcription_backend {
-                TranscriptionBackend::Parakeet | TranscriptionBackend::Cloud => {
-                    transcription.to_owned()
-                }
+                TranscriptionBackend::Parakeet
+                | TranscriptionBackend::Cloud
+                | TranscriptionBackend::Cohere => transcription.to_owned(),
                 TranscriptionBackend::Whisper => {
                     format!("{transcription} with {}", self.local_model.display_label())
                 }
@@ -1744,6 +1763,34 @@ pub struct ParakeetModelStatusDto {
     /// once they are gone. Settings offers to delete them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub legacy_v3_size_bytes: Option<u64>,
+}
+
+/// Runtime/download state of Cohere Transcribe 2 (#71).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CohereModelStatusDto {
+    pub display_label: String,
+    /// Grouping in the model lists (#67).
+    pub tier: ModelTier,
+    pub summary: String,
+    pub is_supported: bool,
+    /// All files are there; an interrupted download does not count.
+    pub is_installed: bool,
+    /// Something is on disk that can be deleted, also a partial download.
+    pub has_files: bool,
+    /// Loaded and used for transcription.
+    pub is_active: bool,
+    /// Dictation works right now. While Cohere is being prepared that is the
+    /// case if the previous model is still loaded.
+    pub is_ready: bool,
+    pub is_preparing: bool,
+    /// Download progress. `None` while the model is loaded into memory.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress_basis_points: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub expected_size_bytes: u64,
+    /// Codes from [`COHERE_LANGUAGES`], for the language picker.
+    pub supported_languages: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -2243,6 +2290,19 @@ mod tests {
         let parsed: AppSettings = serde_json::from_str(&json).expect("round trip");
         assert_eq!(parsed.transcription_backend, TranscriptionBackend::Cloud);
         assert_eq!(parsed.cloud_transcription, chosen.cloud_transcription);
+    }
+
+    #[test]
+    fn cohere_transcription_choice_round_trips() {
+        let chosen = AppSettings {
+            transcription_backend: TranscriptionBackend::Cohere,
+            ..AppSettings::default()
+        };
+        let json = serde_json::to_string(&chosen).expect("serialize");
+        assert!(json.contains(r#""transcription_backend":"cohere""#));
+        let parsed: AppSettings = serde_json::from_str(&json).expect("round trip");
+        assert_eq!(parsed.transcription_backend, TranscriptionBackend::Cohere);
+        assert_eq!(parsed.active_provider_summary(), "Cohere Transcribe 2");
     }
 
     #[test]
