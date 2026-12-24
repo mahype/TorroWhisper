@@ -61,7 +61,7 @@ impl LlmProvider for AppleFoundationProvider {
                     foundation_models::SystemLanguageModel::availability()
                 ));
             }
-            let instructions = build_system_prompt(role_prompt);
+            let instructions = edit_instructions(role_prompt, dictated_language(user_text));
             let chunks = plan_chunks(&instructions, user_text);
             if chunks.len() > 1 {
                 log::info!(
@@ -137,11 +137,76 @@ impl LlmProvider for AppleFoundationProvider {
     }
 }
 
-/// Wraps one piece of the dictation in the editing prompt.
+/// Instructions for post-processing with Apple's model.
+///
+/// With the shared [`build_system_prompt`] this model often translates short
+/// dictations into English (#137). Asking it to keep the language barely helps,
+/// naming the language does. The profile has to come first, without a frame:
+/// otherwise profiles that ask for a translation are ignored for some target
+/// languages. Measure changes with the `output_language_*` tests below.
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+fn edit_instructions(role_prompt: &str, language: Option<&str>) -> String {
+    let role = match role_prompt.trim() {
+        "" => build_system_prompt(""),
+        role => role.to_owned(),
+    };
+    let mut instructions = format!(
+        "{role}\n\nReturn only the final text — no explanations or meta comments. Unless told otherwise, start sentences with a capital letter."
+    );
+    if let Some(language) = language {
+        instructions.push_str(&format!("\n\nThe dictated text is in {language}."));
+    }
+    instructions
+}
+
+/// English name of the language the text is written in, or `None` when that is
+/// unclear (single words) or the model does not support the language. Naming a
+/// wrong language would make the model translate into it.
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+fn dictated_language(text: &str) -> Option<&'static str> {
+    use objc2_foundation::NSString;
+    use objc2_natural_language::NLLanguageRecognizer;
+
+    const MIN_CONFIDENCE: f64 = 0.5;
+
+    // SAFETY: plain Objective-C calls on an object that stays on this thread.
+    let hypotheses = unsafe {
+        let recognizer = NLLanguageRecognizer::new();
+        recognizer.processString(&NSString::from_str(text));
+        recognizer.languageHypothesesWithMaximum(1)
+    };
+    let (languages, confidences) = hypotheses.to_vecs();
+    if confidences.first()?.as_f64() < MIN_CONFIDENCE {
+        return None;
+    }
+    Some(match languages.first()?.to_string().as_str() {
+        "da" => "Danish",
+        "de" => "German",
+        "en" => "English",
+        "es" => "Spanish",
+        "fr" => "French",
+        "it" => "Italian",
+        "ja" => "Japanese",
+        "ko" => "Korean",
+        "nb" => "Norwegian",
+        "nl" => "Dutch",
+        "pt" => "Portuguese",
+        "sv" => "Swedish",
+        "tr" => "Turkish",
+        "vi" => "Vietnamese",
+        "zh-Hans" => "Simplified Chinese",
+        "zh-Hant" => "Traditional Chinese",
+        _ => return None,
+    })
+}
+
+/// Wraps one piece of the dictation in the editing prompt. "Edit the text"
+/// instead of "apply the instructions" makes the model ignore profiles that ask
+/// for more than corrections, such as writing an email.
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 fn edit_prompt(text: &str) -> String {
     format!(
-        "Edit the dictated text below. Preserve its meaning, facts, numbers, names, URLs, and code exactly. Return only the final text.\n\n<dictated_text>\n{text}\n</dictated_text>"
+        "Apply the instructions to the dictated text below. Preserve its meaning, facts, numbers, names, URLs, and code exactly. Return only the final text.\n\n<dictated_text>\n{text}\n</dictated_text>"
     )
 }
 
@@ -266,5 +331,227 @@ mod tests {
         );
         assert!(parts > 1, "the dictation must exceed one context window");
         assert!(kept >= 150, "the edited text must stay complete");
+    }
+
+    #[test]
+    fn instructions_name_the_language_after_the_profile() {
+        let known = edit_instructions(" Fix it.\n", Some("German"));
+        assert!(known.starts_with("Fix it.\n\n"));
+        assert!(known.ends_with("The dictated text is in German."));
+
+        let unknown = edit_instructions("", None);
+        assert!(unknown.starts_with("You edit dictated text"));
+        assert!(!unknown.contains("The dictated text is in"));
+    }
+
+    #[test]
+    fn language_is_named_only_when_clear() {
+        for (text, language) in [
+            ("der trafo im keller brummt laut", Some("German")),
+            ("push den branch und merge den pull request", Some("German")),
+            ("when does the next bus leave", Some("English")),
+            ("le train part à huit heures et demie", Some("French")),
+            ("pociąg odjeżdża o ósmej rano", None),
+            ("ja", None),
+            ("Kubernetes", None),
+            ("", None),
+        ] {
+            assert_eq!(dictated_language(text), language, "{text}");
+        }
+    }
+
+    /// (profile prompt, dictation, expected language of the output)
+    type LanguageCase<'a> = (&'a str, &'a str, &'static str);
+
+    /// Runs every case `TORROWHISPER_TEST_REPEAT` times (default 1), prints
+    /// each output and the counts: wrong language, lower-case start, wording
+    /// changed. The language check is an approximation, so read the outputs.
+    fn measure_output_language(set: &str, cases: &[LanguageCase]) {
+        if !is_available() {
+            return eprintln!("Apple Foundation Models unavailable, skipping");
+        }
+        let repeat = std::env::var("TORROWHISPER_TEST_REPEAT")
+            .ok()
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(1);
+        let letters = |text: &str| -> String {
+            text.to_lowercase()
+                .chars()
+                .filter(|c| c.is_alphanumeric())
+                .collect()
+        };
+        let (mut total, mut wrong, mut lower, mut changed) = (0, 0, 0, 0);
+        for (role, text, expected) in cases {
+            for _ in 0..repeat {
+                let out = AppleFoundationProvider
+                    .generate(role, text, &Arc::new(AtomicBool::new(false)))
+                    .expect("the model answers");
+                let is_wrong = dictated_language(&out).is_some_and(|found| found != *expected);
+                total += 1;
+                wrong += usize::from(is_wrong);
+                lower += usize::from(out.starts_with(char::is_lowercase));
+                changed += usize::from(letters(&out) != letters(text));
+                let mark = if is_wrong { "WRONG" } else { "ok" };
+                eprintln!("  {set} | {mark} | {text} | {out}");
+            }
+        }
+        eprintln!(
+            "RESULT {set}: {total} outputs, wrong language {wrong}, lower-case start {lower}, wording changed {changed}"
+        );
+        assert!(
+            wrong * 50 <= total,
+            "{wrong} of {total} outputs changed the language"
+        );
+    }
+
+    /// Dictations with the default profile. The outputs are in `language`.
+    fn measure_cleanup(set: &str, language: &'static str, dictations: &[&str]) {
+        let role = torrowhisper_core::ProcessingMode::cleanup().prompt;
+        let cases: Vec<LanguageCase> = dictations
+            .iter()
+            .map(|text| (role.as_str(), *text, language))
+            .collect();
+        measure_output_language(set, &cases);
+    }
+
+    // `TORROWHISPER_TEST_REPEAT=12 cargo test -p torrowhisper-bridge output_language -- --ignored --nocapture`
+
+    /// The dictations from #137; also used to choose the wording.
+    #[test]
+    #[ignore = "requires Apple Intelligence on the host"]
+    fn output_language_german_tuned() {
+        measure_cleanup(
+            "German, tuned",
+            "German",
+            &[
+                "träfik läuft im container",
+                "wir haben träfik vor den kubernetis cluster gestellt",
+                "Traefik und Kubernetes laufen beide wieder",
+                "ich diktiere das gerade mit toro whisper",
+                "morgen um zehn treffen wir uns im büro",
+                "der traffic auf der website ist gestiegen",
+                "die herde steht auf der weide hinter dem haus",
+                "kannst du mir bitte die rechnung nochmal schicken",
+                "auf dem server läuft jetzt traefig",
+                "cubernetes braucht mehr speicher",
+                "older greek design hat vorhin angerufen",
+                "Herdr zeigt drei neue meldungen",
+                "herr schneider ist heute nicht im haus",
+                "das herz schlägt beim sport schneller",
+                "der trafo im keller brummt laut",
+                "wann fährt der nächste bus zum bahnhof",
+            ],
+        );
+    }
+
+    /// Not used to choose the wording: short, mixed and longer dictations.
+    #[test]
+    #[ignore = "requires Apple Intelligence on the host"]
+    fn output_language_german_held_out() {
+        measure_cleanup(
+            "German, held out",
+            "German",
+            &[
+                "der fahrstuhl steckt schon wieder zwischen zwei etagen fest",
+                "hast du an die konzertkarten gedacht",
+                "wir sehen uns nächste woche",
+                "die katze schläft auf der warmen fensterbank",
+                "stell bitte die mülltonnen an die straße",
+                "das brot vom bäcker nebenan schmeckt am besten",
+                "warum brennt im flur noch licht",
+                "mein bruder zieht im märz nach leipzig",
+                "der zahnarzt hat den termin um eine woche verlegt",
+                "im garten blühen die ersten tulpen",
+                "das dashboard lädt langsam seit wir das caching abgeschaltet haben",
+                "schick mir mal den link zum repository",
+                "wir sollten den newsletter vor dem launch noch einmal testen",
+                "die session läuft nach zehn minuten ab und der user muss sich neu einloggen",
+                "am wochenende haben wir den keller aufgeräumt dabei sind alte fotos aufgetaucht die oma sofort haben wollte jetzt müssen wir nur noch die regale zum wertstoffhof bringen",
+                "im sprint planning haben wir drei stories geschätzt die suche ist am größten deshalb fangen wir damit an und das reporting verschieben wir in den nächsten sprint",
+            ],
+        );
+    }
+
+    /// Not used to choose the wording.
+    #[test]
+    #[ignore = "requires Apple Intelligence on the host"]
+    fn output_language_english_held_out() {
+        measure_cleanup(
+            "English, held out",
+            "English",
+            &[
+                "the printer on the second floor is out of paper",
+                "where did you put the key for the shed",
+                "i will call you back later",
+                "the dog has been barking all morning",
+                "the concert was cancelled because of the rain",
+                "we still have to move the backend to the new api",
+                "please send the documents to mister schneider in hamburg",
+                "yesterday we took the kids to the zoo and saw the new elephants then we had some ice cream and on the way home both of them fell asleep in the car",
+            ],
+        );
+    }
+
+    /// Profiles that rewrite the text still do so, in the language of the
+    /// dictation. Whether the rewriting is right has to be read.
+    #[test]
+    #[ignore = "requires Apple Intelligence on the host"]
+    fn output_language_rewriting_profiles() {
+        let email = "besprechung mit herrn krause auf montag verlegen weil der raum belegt ist";
+        measure_output_language(
+            "rewriting profiles",
+            &[
+                ("Write an email from the dictated notes.", email, "German"),
+                ("Schreibe aus dem Diktat eine E-Mail.", email, "German"),
+                (
+                    "Turn the dictation into bullet points.",
+                    "wir müssen die fenster putzen den rasen mähen und das auto waschen",
+                    "German",
+                ),
+                (
+                    "Rewrite the dictated text in a polite, professional tone.",
+                    "das ergebnis ist schlecht mach das bitte nochmal",
+                    "German",
+                ),
+                (
+                    "Schreibe alles klein.",
+                    "Der Zug nach München hat Verspätung.",
+                    "German",
+                ),
+            ],
+        );
+    }
+
+    /// Profiles that ask for another language keep translating, and dictations
+    /// in further languages stay as they are.
+    #[test]
+    #[ignore = "requires Apple Intelligence on the host"]
+    fn output_language_translation_and_others() {
+        let cleanup = torrowhisper_core::ProcessingMode::cleanup().prompt;
+        let german = "der drucker im zweiten stock hat kein papier mehr";
+        let english = "the dog has been barking all morning";
+        measure_output_language(
+            "translation profiles",
+            &[
+                ("Translate the text into English.", german, "English"),
+                ("Übersetze den Text ins Englische.", german, "English"),
+                ("Write the final text in English.", german, "English"),
+                ("Translate into French.", german, "French"),
+                ("Übersetze ins Spanische.", german, "Spanish"),
+                ("Übersetze ins Deutsche.", english, "German"),
+                ("Translate the text into German.", english, "German"),
+                ("Translate into Italian.", english, "Italian"),
+            ],
+        );
+        measure_output_language(
+            "other languages",
+            &[
+                (&cleanup, "le facteur est passé ce matin", "French"),
+                (&cleanup, "les enfants jouent dans le jardin", "French"),
+                (&cleanup, "la tienda abre a las nueve", "Spanish"),
+                (&cleanup, "de kat slaapt op de vensterbank", "Dutch"),
+                (&cleanup, "il concerto è stato annullato", "Italian"),
+            ],
+        );
     }
 }

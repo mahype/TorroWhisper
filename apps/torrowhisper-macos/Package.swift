@@ -60,6 +60,7 @@ let package = Package(
                 .linkedFramework("IOKit"),
                 .linkedFramework("Metal"),
                 .linkedFramework("MetalPerformanceShaders"),
+                .linkedFramework("NaturalLanguage"),
                 .linkedFramework("SystemConfiguration"),
             ]
         ),
@@ -80,6 +81,7 @@ let package = Package(
                 .linkedFramework("IOKit"),
                 .linkedFramework("Metal"),
                 .linkedFramework("MetalPerformanceShaders"),
+                .linkedFramework("NaturalLanguage"),
                 .linkedFramework("SystemConfiguration"),
             ]
         ),
