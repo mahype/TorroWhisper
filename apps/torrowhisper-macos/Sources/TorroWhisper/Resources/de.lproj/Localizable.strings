@@ -39,7 +39,7 @@
 "Grant microphone access to continue." = "Erteile den Mikrofon-Zugriff, um fortzufahren.";
 "NVIDIA Parakeet supports 25 European languages and detects the spoken language automatically. TorroWhisper selects your first supported macOS language by default." = "NVIDIA Parakeet unterstützt 25 europäische Sprachen und erkennt die gesprochene Sprache automatisch. TorroWhisper wählt standardmäßig deine erste unterstützte macOS-Sprache.";
 "No microphone found" = "Kein Mikrofon gefunden";
-"Parakeet detects the spoken language automatically among its 25 supported languages. The selected default is also used by post-processing and Whisper alternatives." = "Parakeet erkennt die gesprochene Sprache automatisch aus seinen 25 unterstützten Sprachen. Die gewählte Standardsprache wird außerdem für die Nachbearbeitung und Whisper-Alternativen verwendet.";
+"Parakeet detects the spoken language automatically among its 25 supported languages. The default language is used by Whisper and cloud transcription, and by post-processing with Apple Foundation Models when a dictation is too short to tell its language." = "Parakeet erkennt die gesprochene Sprache automatisch aus seinen 25 unterstützten Sprachen. Die Standardsprache nutzen Whisper und die Cloud-Transkription sowie die Nachbearbeitung mit Apple Foundation Models, wenn ein Diktat zu kurz ist, um seine Sprache zu erkennen.";
 "Recording test failed." = "Aufnahmetest fehlgeschlagen.";
 "Recording test not run yet." = "Aufnahmetest noch nicht durchgeführt.";
 "Recording test passed." = "Aufnahmetest bestanden.";

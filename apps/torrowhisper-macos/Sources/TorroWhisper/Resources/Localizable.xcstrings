@@ -190,9 +190,9 @@
         "de" : { "stringUnit" : { "state" : "translated", "value" : "Kein Mikrofon gefunden" } }
       }
     },
-    "Parakeet detects the spoken language automatically among its 25 supported languages. The selected default is also used by post-processing and Whisper alternatives." : {
+    "Parakeet detects the spoken language automatically among its 25 supported languages. The default language is used by Whisper and cloud transcription, and by post-processing with Apple Foundation Models when a dictation is too short to tell its language." : {
       "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Parakeet erkennt die gesprochene Sprache automatisch aus seinen 25 unterstützten Sprachen. Die gewählte Standardsprache wird außerdem für die Nachbearbeitung und Whisper-Alternativen verwendet." } }
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Parakeet erkennt die gesprochene Sprache automatisch aus seinen 25 unterstützten Sprachen. Die Standardsprache nutzen Whisper und die Cloud-Transkription sowie die Nachbearbeitung mit Apple Foundation Models, wenn ein Diktat zu kurz ist, um seine Sprache zu erkennen." } }
       }
     },
     "Recording test failed." : {
