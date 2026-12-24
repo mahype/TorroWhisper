@@ -716,7 +716,7 @@ struct SettingsView: View {
         } footer: {
             Text(
                 model.settings.transcriptionBackend == .parakeet
-                    ? "Parakeet detects the spoken language automatically among its 25 supported languages. The selected default is also used by post-processing and Whisper alternatives."
+                    ? "Parakeet detects the spoken language automatically among its 25 supported languages. The default language is used by Whisper and cloud transcription, and by post-processing with Apple Foundation Models when a dictation is too short to tell its language."
                     : "The default language applies app-wide and is used for transcription.",
                 bundle: .module
             )

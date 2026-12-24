@@ -22,6 +22,12 @@ mod lm_studio;
 mod ollama;
 mod openai_compatible;
 pub(crate) mod registry;
+// Like `context_budget`, only used with Apple's on-device model.
+#[cfg_attr(
+    not(all(target_os = "macos", target_arch = "aarch64")),
+    allow(dead_code)
+)]
+mod wording;
 
 use std::{
     io::{BufRead, BufReader},
@@ -103,7 +109,9 @@ pub fn provider_for(
     settings: &AppSettings,
 ) -> Result<Box<dyn LlmProvider>, String> {
     match model {
-        LlmModelRef::AppleSystem => Ok(Box::new(apple_foundation::AppleFoundationProvider)),
+        LlmModelRef::AppleSystem => Ok(Box::new(apple_foundation::AppleFoundationProvider {
+            default_language: settings.transcription_language.clone(),
+        })),
         LlmModelRef::LocalPreset { preset } => Ok(Box::new(LocalGgufProvider::Preset(*preset))),
         LlmModelRef::LocalCustom { id } => {
             let custom = settings

@@ -60,8 +60,9 @@ fluidaudio-rs = { git = "https://github.com/mahype/fluidaudio-rs", rev = "c1569a
 # `async` exposes token counting, which we await synchronously via pollster.
 foundation-models = { version = "0.12", features = ["macos_26_0", "async"] }
 pollster = "1.0"
-# Names the language of a dictation for Apple's model (NLLanguageRecognizer).
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSDictionary", "NSString", "NSValue"] }
+# Language recognition and spell checker for post-processing with Apple's model.
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSSpellChecker"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSDictionary", "NSRange", "NSString", "NSValue"] }
 objc2-natural-language = { version = "0.3", default-features = false, features = ["std", "NLLanguage", "NLLanguageRecognizer"] }
 
 [target.'cfg(not(target_os = "macos"))'.dependencies]

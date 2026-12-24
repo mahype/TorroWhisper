@@ -11,7 +11,14 @@ use super::build_system_prompt;
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 use super::context_budget::{self, Chunk};
 
-pub(crate) struct AppleFoundationProvider;
+pub(crate) struct AppleFoundationProvider {
+    /// The "Default language" setting, such as `de` or `auto`.
+    #[cfg_attr(
+        not(all(target_os = "macos", target_arch = "aarch64")),
+        allow(dead_code)
+    )]
+    pub(crate) default_language: String,
+}
 
 pub(crate) fn is_available() -> bool {
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
@@ -61,7 +68,11 @@ impl LlmProvider for AppleFoundationProvider {
                     foundation_models::SystemLanguageModel::availability()
                 ));
             }
-            let instructions = edit_instructions(role_prompt, dictated_language(user_text));
+            let language = dictated_language(user_text, &self.default_language);
+            let instructions = edit_instructions(role_prompt, language);
+            // Only this profile is known to leave the wording alone.
+            let keeps_wording =
+                role_prompt.trim() == torrowhisper_core::ProcessingMode::cleanup().prompt;
             let chunks = plan_chunks(&instructions, user_text);
             if chunks.len() > 1 {
                 log::info!(
@@ -75,7 +86,16 @@ impl LlmProvider for AppleFoundationProvider {
                     return Err("Post-processing was cancelled.".to_owned());
                 }
                 if chunk.fits {
-                    output.push_str(&edit_chunk(&instructions, &chunk.text)?);
+                    let edited = edit_chunk(&instructions, &chunk.text)?;
+                    if keeps_wording {
+                        output.push_str(&super::wording::keep_wording(
+                            &chunk.text,
+                            &edited,
+                            |word| is_word(word, language),
+                        ));
+                    } else {
+                        output.push_str(&edited);
+                    }
                 } else {
                     log::warn!(
                         "Apple Foundation Models: a single sentence of {} characters exceeds the context window and is kept unedited",
@@ -145,7 +165,7 @@ impl LlmProvider for AppleFoundationProvider {
 /// otherwise profiles that ask for a translation are ignored for some target
 /// languages. Measure changes with the `output_language_*` tests below.
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-fn edit_instructions(role_prompt: &str, language: Option<&str>) -> String {
+fn edit_instructions(role_prompt: &str, language: Option<Language>) -> String {
     let role = match role_prompt.trim() {
         "" => build_system_prompt(""),
         role => role.to_owned(),
@@ -153,21 +173,49 @@ fn edit_instructions(role_prompt: &str, language: Option<&str>) -> String {
     let mut instructions = format!(
         "{role}\n\nReturn only the final text — no explanations or meta comments. Unless told otherwise, start sentences with a capital letter."
     );
-    if let Some(language) = language {
-        instructions.push_str(&format!("\n\nThe dictated text is in {language}."));
+    if let Some((_, name)) = language {
+        instructions.push_str(&format!("\n\nThe dictated text is in {name}."));
     }
     instructions
 }
 
-/// English name of the language the text is written in, or `None` when that is
-/// unclear (single words) or the model does not support the language. Naming a
-/// wrong language would make the model translate into it.
+/// Code and English name of a language.
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-fn dictated_language(text: &str) -> Option<&'static str> {
+type Language = (&'static str, &'static str);
+
+/// The languages the model supports.
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+const LANGUAGES: [Language; 16] = [
+    ("da", "Danish"),
+    ("de", "German"),
+    ("en", "English"),
+    ("es", "Spanish"),
+    ("fr", "French"),
+    ("it", "Italian"),
+    ("ja", "Japanese"),
+    ("ko", "Korean"),
+    ("nb", "Norwegian"),
+    ("nl", "Dutch"),
+    ("pt", "Portuguese"),
+    ("sv", "Swedish"),
+    ("tr", "Turkish"),
+    ("vi", "Vietnamese"),
+    ("zh-Hans", "Simplified Chinese"),
+    ("zh-Hant", "Traditional Chinese"),
+];
+
+/// The language the text is written in. Where that is unclear, as for single
+/// words, the default language from the settings, if one is chosen. The text
+/// comes first because Parakeet transcribes other languages than the chosen one
+/// too, and naming a wrong language makes the model translate into it.
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+fn dictated_language(text: &str, default_language: &str) -> Option<Language> {
     use objc2_foundation::NSString;
     use objc2_natural_language::NLLanguageRecognizer;
 
     const MIN_CONFIDENCE: f64 = 0.5;
+    // Higher, because "ja" passes for Finnish with 0.59.
+    const MIN_CONFIDENCE_UNSUPPORTED: f64 = 0.9;
 
     // SAFETY: plain Objective-C calls on an object that stays on this thread.
     let hypotheses = unsafe {
@@ -176,28 +224,47 @@ fn dictated_language(text: &str) -> Option<&'static str> {
         recognizer.languageHypothesesWithMaximum(1)
     };
     let (languages, confidences) = hypotheses.to_vecs();
-    if confidences.first()?.as_f64() < MIN_CONFIDENCE {
-        return None;
+    let known = |code: &str| LANGUAGES.into_iter().find(|(known, _)| *known == code);
+    if let (Some(code), Some(confidence)) = (languages.first(), confidences.first()) {
+        let language = known(&code.to_string());
+        let needed = match language {
+            Some(_) => MIN_CONFIDENCE,
+            None => MIN_CONFIDENCE_UNSUPPORTED,
+        };
+        if confidence.as_f64() >= needed {
+            return language;
+        }
     }
-    Some(match languages.first()?.to_string().as_str() {
-        "da" => "Danish",
-        "de" => "German",
-        "en" => "English",
-        "es" => "Spanish",
-        "fr" => "French",
-        "it" => "Italian",
-        "ja" => "Japanese",
-        "ko" => "Korean",
-        "nb" => "Norwegian",
-        "nl" => "Dutch",
-        "pt" => "Portuguese",
-        "sv" => "Swedish",
-        "tr" => "Turkish",
-        "vi" => "Vietnamese",
-        "zh-Hans" => "Simplified Chinese",
-        "zh-Hant" => "Traditional Chinese",
-        _ => return None,
-    })
+    known(default_language.trim())
+}
+
+/// Whether the macOS spell checker knows the word, in the language of the
+/// dictation or in English, which technical terms often are.
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+fn is_word(word: &str, language: Option<Language>) -> bool {
+    use objc2_app_kit::NSSpellChecker;
+    use objc2_foundation::NSString;
+
+    let checker = NSSpellChecker::sharedSpellChecker();
+    let word = NSString::from_str(word);
+    [language.map(|(code, _)| code), Some("en")]
+        .into_iter()
+        .flatten()
+        .any(|code| {
+            // SAFETY: a null word count is allowed.
+            let misspelled = unsafe {
+                checker
+                    .checkSpellingOfString_startingAt_language_wrap_inSpellDocumentWithTag_wordCount(
+                        &word,
+                        0,
+                        Some(&NSString::from_str(code)),
+                        false,
+                        0,
+                        std::ptr::null_mut(),
+                    )
+            };
+            misspelled.length == 0
+        })
 }
 
 /// Wraps one piece of the dictation in the editing prompt. "Edit the text"
@@ -260,6 +327,12 @@ fn plan_chunks(instructions: &str, user_text: &str) -> Vec<Chunk> {
 mod tests {
     use super::*;
 
+    fn provider() -> AppleFoundationProvider {
+        AppleFoundationProvider {
+            default_language: "auto".to_owned(),
+        }
+    }
+
     /// Needs Apple Intelligence on this Mac, so it only runs on request:
     /// `cargo test -p torrowhisper-bridge apple_foundation -- --ignored --nocapture`
     #[test]
@@ -287,7 +360,7 @@ mod tests {
             );
         }
 
-        let edited = AppleFoundationProvider
+        let edited = provider()
             .generate(
                 "Fix punctuation and capitalization.",
                 "hallo zusammen wie geht es euch heute",
@@ -314,7 +387,7 @@ mod tests {
             .collect();
         let instructions = build_system_prompt("Fix punctuation and capitalization.");
         let parts = plan_chunks(&instructions, &dictation).len();
-        let edited = AppleFoundationProvider
+        let edited = provider()
             .generate(
                 "Fix punctuation and capitalization.",
                 &dictation,
@@ -335,7 +408,7 @@ mod tests {
 
     #[test]
     fn instructions_name_the_language_after_the_profile() {
-        let known = edit_instructions(" Fix it.\n", Some("German"));
+        let known = edit_instructions(" Fix it.\n", Some(("de", "German")));
         assert!(known.starts_with("Fix it.\n\n"));
         assert!(known.ends_with("The dictated text is in German."));
 
@@ -345,18 +418,35 @@ mod tests {
     }
 
     #[test]
-    fn language_is_named_only_when_clear() {
+    fn language_comes_from_the_text_then_from_the_setting() {
+        let name = |text, default| dictated_language(text, default).map(|(_, name)| name);
         for (text, language) in [
             ("der trafo im keller brummt laut", Some("German")),
             ("push den branch und merge den pull request", Some("German")),
             ("when does the next bus leave", Some("English")),
             ("le train part à huit heures et demie", Some("French")),
             ("pociąg odjeżdża o ósmej rano", None),
-            ("ja", None),
-            ("Kubernetes", None),
-            ("", None),
         ] {
-            assert_eq!(dictated_language(text), language, "{text}");
+            assert_eq!(name(text, "auto"), language, "{text}");
+            assert_eq!(name(text, "nl"), language, "{text}");
+        }
+        for text in ["ja", "Kubernetes", ""] {
+            assert_eq!(name(text, "auto"), None, "{text}");
+            assert_eq!(name(text, "de"), Some("German"), "{text}");
+            assert_eq!(name(text, "pl"), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn spell_checker_tells_words_from_made_up_ones() {
+        let german = Some(("de", "German"));
+        for (word, known) in [
+            ("Fensterbank", true),
+            ("Fenstersbank", false),
+            ("Trifik", false),
+            ("Backlog", true),
+        ] {
+            assert_eq!(is_word(word, german), known, "{word}");
         }
     }
 
@@ -365,7 +455,7 @@ mod tests {
 
     /// Runs every case `TORROWHISPER_TEST_REPEAT` times (default 1), prints
     /// each output and the counts: wrong language, lower-case start, wording
-    /// changed. The language check is an approximation, so read the outputs.
+    /// changed (not counting the wrong language). The language check is an approximation, so read the outputs.
     fn measure_output_language(set: &str, cases: &[LanguageCase]) {
         if !is_available() {
             return eprintln!("Apple Foundation Models unavailable, skipping");
@@ -383,14 +473,15 @@ mod tests {
         let (mut total, mut wrong, mut lower, mut changed) = (0, 0, 0, 0);
         for (role, text, expected) in cases {
             for _ in 0..repeat {
-                let out = AppleFoundationProvider
+                let out = provider()
                     .generate(role, text, &Arc::new(AtomicBool::new(false)))
                     .expect("the model answers");
-                let is_wrong = dictated_language(&out).is_some_and(|found| found != *expected);
+                let is_wrong =
+                    dictated_language(&out, "auto").is_some_and(|(_, found)| found != *expected);
                 total += 1;
                 wrong += usize::from(is_wrong);
                 lower += usize::from(out.starts_with(char::is_lowercase));
-                changed += usize::from(letters(&out) != letters(text));
+                changed += usize::from(!is_wrong && letters(&out) != letters(text));
                 let mark = if is_wrong { "WRONG" } else { "ok" };
                 eprintln!("  {set} | {mark} | {text} | {out}");
             }
@@ -444,12 +535,12 @@ mod tests {
         );
     }
 
-    /// Not used to choose the wording: short, mixed and longer dictations.
+    /// Short, mixed and longer dictations, also used to choose the wording.
     #[test]
     #[ignore = "requires Apple Intelligence on the host"]
-    fn output_language_german_held_out() {
+    fn output_language_german_tuned_mixed() {
         measure_cleanup(
-            "German, held out",
+            "German, tuned, mixed",
             "German",
             &[
                 "der fahrstuhl steckt schon wieder zwischen zwei etagen fest",
@@ -468,6 +559,34 @@ mod tests {
                 "die session läuft nach zehn minuten ab und der user muss sich neu einloggen",
                 "am wochenende haben wir den keller aufgeräumt dabei sind alte fotos aufgetaucht die oma sofort haben wollte jetzt müssen wir nur noch die regale zum wertstoffhof bringen",
                 "im sprint planning haben wir drei stories geschätzt die suche ist am größten deshalb fangen wir damit an und das reporting verschieben wir in den nächsten sprint",
+            ],
+        );
+    }
+
+    /// Not used to choose the wording: short, mixed and longer dictations.
+    #[test]
+    #[ignore = "requires Apple Intelligence on the host"]
+    fn output_language_german_held_out() {
+        measure_cleanup(
+            "German, held out",
+            "German",
+            &[
+                "der rasenmäher springt nicht mehr an",
+                "ich habe gestern zwei stunden im stau gestanden",
+                "kannst du morgen die kinder von der schule abholen",
+                "die waschmaschine ist fertig du kannst sie ausräumen",
+                "bitte sag dem hausmeister wegen der heizung bescheid",
+                "das paket liegt beim nachbarn",
+                "wieso geht der fernseher nicht an",
+                "die sitzung fängt um halb neun an",
+                "unser vermieter will die miete erhöhen",
+                "nimm bitte noch milch und butter mit",
+                "der login klappt nicht weil das token abgelaufen ist",
+                "ich teste den bugfix heute abend und mache morgen den code review",
+                "im meeting ging es nur um das budget und die roadmap",
+                "wir brauchen für die landingpage noch einen besseren claim und ein paar screenshots",
+                "mein auto ist seit montag in der werkstatt die bremsen waren hin und jetzt haben sie auch noch einen riss im auspuff gefunden das wird bestimmt teuer",
+                "ich fasse kurz zusammen das angebot geht heute raus der kunde meldet sich bis freitag und wenn er zusagt starten wir gleich im januar mit dem ersten workshop",
             ],
         );
     }
